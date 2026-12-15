@@ -41,6 +41,7 @@ struct SyncStatus {
 // Everything the UI needs, copied out of the sync task under a lock.
 struct Snapshot {
   DayData day;
+  DayData tomorrow;  // invalid until a feed with "tomorrow" arrives
   AlarmData alarm;
   SyncStatus status;
   int32_t utcOffsetMin = 0;  // calendar time zone offset

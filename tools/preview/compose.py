@@ -15,8 +15,8 @@ PAGE = (246, 246, 243)
 
 def round_face(ppm_path, night=False):
     img = Image.open(ppm_path).convert("RGB")
-    if night:  # what the software dimming does in a dark room (~15 %)
-        img = img.point(lambda v: int(v * 0.15))
+    if night:  # what the software dimming does in a dim room (~20 %)
+        img = img.point(lambda v: int(v * 0.2))
     img = img.resize((240 * SCALE, 240 * SCALE), Image.NEAREST)
     size = 240 * SCALE + 24
     face = Image.new("RGB", (size, size), PAGE)
@@ -40,8 +40,8 @@ def main():
     frames = sorted(glob.glob(os.path.join(src, "*.ppm")))
     picks = [
         ("01-afternoon-24h.ppm", "Afternoon (24 h)", False),
-        ("02-afternoon-12h.ppm", "12-hour clock", False),
-        ("01-afternoon-24h.ppm", "Same, dark room (auto-dimmed)", True),
+        ("08-tomorrow.ppm", "6 s later: tomorrow", False),
+        ("01-afternoon-24h.ppm", "Same, dim room (auto-dimmed)", True),
         ("03-evening-done.ppm", "Evening, day finished", False),
         ("04-alarm-ringing.ppm", "Alarm ringing", False),
         ("06-calendar-error.ppm", "Calendar error", False),

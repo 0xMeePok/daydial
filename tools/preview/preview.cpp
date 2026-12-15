@@ -8,6 +8,7 @@
 #include <cstring>
 #include <string>
 
+#include "config.h"
 #include "scene.h"
 
 namespace {
@@ -29,6 +30,15 @@ void addEvent(DayData& d, int h0, int m0, int h1, int m1, uint32_t rgb, const ch
   strncpy(e.title, title, sizeof e.title - 1);
 }
 
+void addAllDay(DayData& d, int64_t dayStart, uint32_t rgb, const char* title) {
+  CalEvent& e = d.events[d.count++];
+  e.start = dayStart;
+  e.end = dayStart + 86400;
+  e.allDay = true;
+  e.rgb = rgb;
+  strncpy(e.title, title, sizeof e.title - 1);
+}
+
 Snapshot sampleDay() {
   Snapshot s;
   s.utcOffsetMin = kOffsetMin;
@@ -40,6 +50,12 @@ Snapshot sampleDay() {
   addEvent(s.day, 14, 0, 15, 0, 0x7986CB, "Design review: round display UI");
   addEvent(s.day, 16, 30, 17, 0, 0xF6BF26, "Dentist");
   addEvent(s.day, 19, 0, 21, 0, 0xF4511E, "Climbing");
+  s.tomorrow.valid = true;
+  strcpy(s.tomorrow.date, "2026-12-16");
+  addAllDay(s.tomorrow, kMidnight + 86400, 0x0B8043, "Project deadline");
+  addEvent(s.tomorrow, 24 + 7, 30, 24 + 8, 30, 0x33B679, "Gym");
+  addEvent(s.tomorrow, 24 + 10, 0, 24 + 11, 0, 0x039BE5, "Coffee with Alex");
+  addEvent(s.tomorrow, 24 + 18, 45, 24 + 22, 0, 0x8E24AA, "Flight to Tokyo");
   s.alarm.known = true;
   s.alarm.set = true;
   s.alarm.epoch = at(24 + 7, 0);  // tomorrow 07:00
@@ -99,6 +115,7 @@ int main(int argc, char** argv) {
   Snapshot day = sampleDay();
   face(out + "/01-afternoon-24h.ppm", day, at(14, 32), true);
   face(out + "/02-afternoon-12h.ppm", day, at(14, 32), false);
+  face(out + "/08-tomorrow.ppm", day, at(14, 32) + cfg::kAgendaPageS, true);  // the other page
 
   Snapshot evening = sampleDay();
   face(out + "/03-evening-done.ppm", evening, at(22, 10), true);

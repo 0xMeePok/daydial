@@ -25,7 +25,11 @@ TaskHandle_t gTask = nullptr;
 volatile bool gRadioOn = false;
 volatile uint32_t gVersion = 1;
 Snapshot gShared;
-DayData gScratch;  // parse target, kept off the task stack
+DayData gScratch;  // parse targets, kept off the task stack
+DayData gScratchTomorrow;
+uint32_t gCalOkMs = 0;            // millis() of the last good calendar fetch, 0 = never
+int64_t gCalLocalDay = 0;         // local day number of that fetch
+volatile bool gForceCal = false;  // BOOT button: fetch the calendar now
 
 // Speaker local tokens from the calendar feed (only the sync task uses these).
 constexpr int kMaxNest = 6;
@@ -125,7 +129,11 @@ bool wifiUp() {
 }
 
 void wifiDown() {
-  WiFi.disconnect(/*wifioff=*/true);
+  // Leave the network first and let lwIP handle what is still queued. A
+  // packet freed after the driver is torn down calls a null pointer
+  // (InstrFetchProhibited in esp_pbuf_free, seen right after an mDNS lookup).
+  WiFi.disconnect(/*wifioff=*/false);
+  vTaskDelay(pdMS_TO_TICKS(300));
   WiFi.mode(WIFI_OFF);
   gRadioOn = false;
 }
@@ -149,6 +157,26 @@ bool syncClock() {
 uint32_t parseHexColor(const char* s) {
   if (!s || *s != '#') return 0x4285F4;
   return strtoul(s + 1, nullptr, 16) & 0xFFFFFF;
+}
+
+int64_t localDay(time_t utc, int32_t offsetMin) {
+  int64_t local = (int64_t)utc + offsetMin * 60;
+  return local >= 0 ? local / 86400 : (local - 86399) / 86400;
+}
+
+void parseDay(JsonArrayConst events, const char* date, DayData& d) {
+  d = DayData();
+  strlcpy(d.date, date, sizeof d.date);
+  for (JsonObjectConst e : events) {
+    if (d.count >= kMaxEvents) break;
+    CalEvent& ev = d.events[d.count++];
+    ev.start = e["s"].as<long long>();
+    ev.end = e["e"].as<long long>();
+    ev.allDay = e["ad"] | false;
+    ev.rgb = parseHexColor(e["c"] | "#4285f4");
+    strlcpy(ev.title, e["t"] | "", sizeof ev.title);
+  }
+  d.valid = true;
 }
 
 bool fetchCalendar() {
@@ -190,18 +218,10 @@ bool fetchCalendar() {
   }
 
   DayData& d = gScratch;
-  d = DayData();
-  strlcpy(d.date, doc["date"] | "", sizeof d.date);
-  for (JsonObject e : doc["events"].as<JsonArray>()) {
-    if (d.count >= kMaxEvents) break;
-    CalEvent& ev = d.events[d.count++];
-    ev.start = e["s"].as<long long>();
-    ev.end = e["e"].as<long long>();
-    ev.allDay = e["ad"] | false;
-    ev.rgb = parseHexColor(e["c"] | "#4285f4");
-    strlcpy(ev.title, e["t"] | "", sizeof ev.title);
-  }
-  d.valid = true;
+  parseDay(doc["events"], doc["date"] | "", d);
+  JsonObjectConst tomorrow = doc["tomorrow"];
+  gScratchTomorrow = DayData();
+  if (!tomorrow.isNull()) parseDay(tomorrow["events"], tomorrow["date"] | "", gScratchTomorrow);
   int32_t offset = doc["offset"] | 0;
 
   gNestCount = 0;
@@ -216,23 +236,26 @@ bool fetchCalendar() {
   }
 
   time_t now = time(nullptr);
+  gCalOkMs = millis() | 1;
+  gCalLocalDay = localDay(now, offset);
   mutate([&](Snapshot& s) {
     s.day = d;
+    s.tomorrow = gScratchTomorrow;
     s.utcOffsetMin = offset;
     s.status.lastCalOk = now;
     s.status.calError[0] = 0;
   });
   saveOffset(offset);
-  log_i("Calendar: %u events for %s (UTC%+d min), Nest tokens: %d", d.count, d.date, (int)offset,
-        gNestCount);
+  log_i("Calendar: %u events for %s, %u tomorrow (UTC%+d min), Nest tokens: %d", d.count, d.date,
+        gScratchTomorrow.count, (int)offset, gNestCount);
   return true;
 }
 
 // ---- Nest alarm -------------------------------------------------------------
 // Two ways in, picked by the "Nest speaker" setting:
 //  * empty or an IP address (normal): the calendar feed carries the speakers'
-//    local tokens (stored there by the GitHub Action). The display finds the
-//    speaker on the Wi-Fi with mDNS, or uses the IP, and asks it directly.
+//    local tokens (the script refreshes them every 6 hours). The display finds
+//    the speaker on the Wi-Fi with mDNS, or uses the IP, and asks it directly.
 //  * an http:// URL: the optional computer bridge, bridge/nest_alarm_bridge.py.
 
 void setAlarm(const AlarmData& a) {
@@ -424,17 +447,34 @@ void fetchAlarm() {
 
 // ---- the task -------------------------------------------------------------
 
+int32_t sharedOffset() {
+  xSemaphoreTake(gLock, portMAX_DELAY);
+  int32_t off = gShared.utcOffsetMin;
+  xSemaphoreGive(gLock);
+  return off;
+}
+
+bool calendarDue() {
+  if (gForceCal || gCalOkMs == 0) return true;
+  if (millis() - gCalOkMs >= cfg::kCalendarIntervalS * 1000UL) return true;
+  return localDay(time(nullptr), sharedOffset()) != gCalLocalDay;  // a new day began
+}
+
 bool runSync() {
+  bool wantCal = calendarDue();
+  gForceCal = false;
   mutate([](Snapshot& s) { s.status.syncing = true; });
   bool ok = false;
   if (!wifiUp()) {
     mutate([](Snapshot& s) { s.status.wifiFailed = true; });
   } else {
     mutate([](Snapshot& s) { s.status.wifiFailed = false; });
-    if (syncClock()) {
-      ok = fetchCalendar();
-    } else {
+    bool clockOk = time(nullptr) > kMinValidTime;
+    if (wantCal || !clockOk) clockOk = syncClock();
+    if (!clockOk) {
       CAL_ERROR("Clock not set (NTP)");
+    } else {
+      ok = wantCal ? fetchCalendar() : true;
     }
     fetchAlarm();
   }
@@ -448,11 +488,7 @@ uint32_t secondsUntilNextSync() {
   uint32_t wait = cfg::kSyncIntervalS;
   time_t now = time(nullptr);
   if (now > kMinValidTime) {
-    int32_t off;
-    xSemaphoreTake(gLock, portMAX_DELAY);
-    off = gShared.utcOffsetMin;
-    xSemaphoreGive(gLock);
-    int64_t local = (int64_t)now + off * 60;
+    int64_t local = (int64_t)now + sharedOffset() * 60;
     uint32_t toMidnight = 86400 - (uint32_t)(((local % 86400) + 86400) % 86400);
     if (toMidnight + 20 < wait) wait = toMidnight + 20;
   }
@@ -485,10 +521,13 @@ void start(const Settings& s) {
   gSettings = s;
   mutate([&](Snapshot& snap) { snap.status.alarmConfigured = true; });
   WiFi.mode(WIFI_OFF);
-  xTaskCreatePinnedToCore(taskMain, "sync", 16384, nullptr, 1, &gTask, 0);
+  // Idle priority: HTTPClient busy-waits while a read times out, and at a
+  // higher priority that starves IDLE0 until the task watchdog reboots.
+  xTaskCreatePinnedToCore(taskMain, "sync", 16384, nullptr, tskIDLE_PRIORITY, &gTask, 0);
 }
 
 void requestNow() {
+  gForceCal = true;
   if (gTask) xTaskNotifyGive(gTask);
 }
 

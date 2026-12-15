@@ -102,6 +102,12 @@ Local toLocal(time_t utc, int32_t offsetMin) {
   return l;
 }
 
+// "YYYY-MM-DD", as the calendar feed writes dates.
+void isoDate(const Local& t, char* out, size_t n) {
+  snprintf(out, n, "%04u-%02u-%02u", (unsigned)t.year % 10000u, (unsigned)(t.mon + 1) % 100u,
+           (unsigned)t.mday % 100u);
+}
+
 void formatHM(int h, int m, bool h24, bool suffix, char* out, size_t n) {
   if (h24) {
     snprintf(out, n, "%02d:%02d", h, m);
@@ -210,7 +216,7 @@ void drawClock(Painter& p, const SceneInput& in, const Local& now, bool clockOk)
 }
 
 void drawAlarm(Painter& p, const SceneInput& in, const Local& now, bool clockOk) {
-  constexpr int y = 107;
+  constexpr int y = 105;
   const Snapshot& s = *in.snap;
   const AlarmData& al = s.alarm;
 
@@ -357,7 +363,7 @@ void drawAgenda(Painter& p, const SceneInput& in, const Local& now, bool clockOk
   }
 
   char today[11];
-  snprintf(today, sizeof today, "%04d-%02d-%02d", now.year, now.mon + 1, now.mday);
+  isoDate(now, today, sizeof today);
   bool sameDay = !clockOk || strcmp(today, s.day.date) == 0;
 
   // Order: what is happening now, then all-day events, then what is next.
@@ -395,6 +401,46 @@ void drawAgenda(Painter& p, const SceneInput& in, const Local& now, bool clockOk
   }
 }
 
+// Agenda page: -1 = today only (no tomorrow data yet), 0 = today, 1 = tomorrow.
+int agendaPage(const SceneInput& in, const Local& now, bool clockOk) {
+  const Snapshot& s = *in.snap;
+  if (!clockOk || !s.day.valid || !s.tomorrow.valid) return -1;
+  char today[11];
+  isoDate(now, today, sizeof today);
+  if (strcmp(s.tomorrow.date, today) <= 0) return -1;  // past midnight, before the next sync
+  return (int)((in.now / cfg::kAgendaPageS) % 2);
+}
+
+// The divider under the alarm; it names the page when there are two.
+void drawAgendaHeader(Painter& p, int page) {
+  constexpr int y = 122, kHalf = 60, kGap = 7;
+  if (page < 0) {
+    p.rect(CX - 48, y, 96, 1, kRule);
+    return;
+  }
+  const char* label = page ? "Tomorrow" : "Today";
+  int w = p.width(label, kFont9);
+  int len = kHalf - w / 2 - kGap;
+  p.rect(CX - kHalf, y, len, 1, kRule);
+  p.rect(CX + w / 2 + kGap, y, len, 1, kRule);
+  p.text(label, CX, y, kFont9, page ? kAllDay : kSub);
+}
+
+void drawTomorrow(Painter& p, const SceneInput& in) {
+  const DayData& d = in.snap->tomorrow;
+  if (d.count == 0) {
+    drawNote(p, kRowY[0], "No events tomorrow", kSub);
+    return;
+  }
+  int shown = d.count <= kRows ? d.count : kRows - 1;
+  for (int i = 0; i < shown; ++i) drawEventRow(p, kRowY[i], Row{&d.events[i], false}, in);
+  if (d.count > kRows) {
+    char more[24];
+    snprintf(more, sizeof more, "+%d more", d.count - shown);
+    drawNote(p, kRowY[kRows - 1], more, kSub);
+  }
+}
+
 void drawStatusDot(Painter& p, const SceneInput& in) {
   const SyncStatus& st = in.snap->status;
   uint32_t c = 0;
@@ -423,8 +469,13 @@ void drawScene(LovyanGFX& dst, int originY, const SceneInput& in) {
   }
   drawClock(p, in, now, clockOk);
   drawAlarm(p, in, now, clockOk);
-  p.rect(CX - 48, 122, 96, 1, kRule);
-  drawAgenda(p, in, now, clockOk);
+  int page = agendaPage(in, now, clockOk);
+  drawAgendaHeader(p, page);
+  if (page == 1) {
+    drawTomorrow(p, in);
+  } else {
+    drawAgenda(p, in, now, clockOk);
+  }
   drawStatusDot(p, in);
 }
 

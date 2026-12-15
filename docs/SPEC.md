@@ -66,7 +66,7 @@ raises the voltage, which raises the brightness. With a GL5528:
 **ADC2 and Wi-Fi.** All of the ESP32's ADC1 pins (GPIO32–39) are on the
 header that the board covers, so the sensor has to use ADC2. ADC2 can't be
 read while Wi-Fi is on. The firmware handles this by switching Wi-Fi on only
-for a sync (a few seconds every 5 minutes). While Wi-Fi is on, the sensor
+for a sync (a few seconds every minute). While Wi-Fi is on, the sensor
 pauses and the brightness holds its last value. A mutex shared by the sync
 task and the light module enforces this. The ESP-IDF `adc_oneshot` driver is
 used directly because it reports "busy" instead of returning a false 0.
@@ -78,8 +78,11 @@ in hardware. DayDial dims in software: before each band of the screen goes out
 over SPI, every pixel's red, green and blue values are scaled by the current
 brightness.
 
-- Brightness range is 28–255 (`kBrightMin`, `kBrightMax`), mapped linearly
-  from 200 mV (dark) to 2500 mV (bright).
+- Brightness range is 9–255 (`kBrightMin`, `kBrightMax`), on a curve from
+  100 mV (dark) to 2400 mV (bright): brightness grows with the square of the
+  voltage, so a dim room (about 1 V) gets about 20 % and a nearly dark one
+  about 4 %. 9 is the lowest level at which white text still has all three
+  colours; below it the clock turns green and then disappears.
 - Readings are taken every 100 ms, smoothed with a running average, and eased
   in with a 1.5 s time constant, so the screen doesn't flicker.
 - The limitation: the backlight itself stays fully on. Dimmed text gets
@@ -116,11 +119,12 @@ renders `docs/ui-preview.png`, so the layout can be checked without hardware.
 ## How the data gets to the display
 
 ```
-Google Calendar ──► Apps Script web app (your Google account) ◄── GitHub Action
-                         │  JSON: today's events,        (every 6 h: speaker
-                         │  UTC offset, speaker tokens    tokens from Google)
+Google Calendar ──► Apps Script web app (your Google account) ◄─► Google
+                         │  JSON: today's and tomorrow's   (every 6 h: speaker
+                         │  events, UTC offset, speaker     tokens, via a
+                         │  tokens                          script timer)
                          ▼
-                  ESP32 (every 5 min, and just after midnight)
+                  ESP32 (alarm every minute, calendar every 2 min)
                          │  HTTPS on your Wi-Fi, with the speaker's token
                          ▼
                      Nest Mini (local API: its alarms)
@@ -138,18 +142,19 @@ the secret key can read that day's events, nothing else.
 { "ok": true, "tz": "America/New_York", "offset": -300, "date": "2026-12-15",
   "now": 1765800000,
   "events": [ { "s": 1765810800, "e": 1765814400, "ad": false,
-                "t": "Dentist", "c": "#039be5" } ] }
+                "t": "Dentist", "c": "#039be5" } ],
+  "tomorrow": { "date": "2026-12-16", "events": [ ... ] } }
 ```
 
-- Covers local midnight to midnight in your calendar's time zone, and stays
-  correct across daylight-saving changes.
+- Covers local midnight to midnight in your calendar's time zone, for today
+  and tomorrow, and stays correct across daylight-saving changes.
 - Skips events you declined. Puts all-day events first. Returns at most 16 events.
 - Titles are converted to plain ASCII (é becomes e), because the display font
   has no accents.
 - `offset` gives the display its local time, so the time zone never has to be
   set on the ESP32. The last value is saved in flash.
 
-### Nest alarm (`cloud/`, `.github/workflows/nest-token.yml`)
+### Nest alarm (`apps-script/Code.gs`, `bridge/`)
 
 Google has no public API for Nest/Home alarms. The speakers answer a local,
 unofficial API on your network: `GET https://<speaker>:8443/setup/assistant/alarms`
@@ -157,23 +162,29 @@ with a `cast-local-authorization-token` header (the API the Home Assistant
 "Google Home" integration uses). The token changes about once a day and can
 only be had from Google's cloud, using a master token for your account.
 
-1. Every 6 hours a GitHub Action (`cloud/push_nest_token.py`) uses the master
-   token, stored as an encrypted repo secret, and the `glocaltokens` library
-   to get each speaker's local token. It POSTs the names and tokens to the
-   calendar web app, which keeps them in its script properties.
-2. The calendar feed returns them as `nest.devices` for 36 hours after the
+1. Once, `bridge/nest_alarm_bridge.py token` gets a master token and `cloud`
+   POSTs it to the calendar web app (`{"google": {"username",
+   "master_token"}}`), which keeps it in its script properties and starts a
+   6-hour timer.
+2. On each timer run, `refreshNest` trades the master token for an access
+   token (`android.clients.google.com/auth`, the same request `gpsoauth`
+   makes), calls the Google Home `GetHomeGraph` RPC, and reads each speaker's
+   name and local token out of the protobuf reply (the fields `glocaltokens`
+   reads).
+3. The calendar feed returns them as `nest.devices` for 36 hours after the
    last update.
-3. The display finds speakers on the Wi-Fi by mDNS (`_googlecast._tcp`,
+4. The display finds speakers on the Wi-Fi by mDNS (`_googlecast._tcp`,
    matched by the `fn` name), or uses a fixed IP from settings. It asks each
    one for its alarms over HTTPS. The speaker's certificate is self-signed,
    so it isn't verified; the request never leaves your network.
-4. It shows the earliest alarm that is set, ringing or snoozed. If the speaker
+5. It shows the earliest alarm that is set, ringing or snoozed. If the speaker
    can't be reached, the last alarm stays on screen.
 
 A local token is useless outside your home network. The master token is the
-sensitive one, and it only lives in GitHub's encrypted secrets.
+sensitive one. It lives in `bridge/.env` on the computer that ran `token` and
+in the script's properties, and the feed never returns it.
 
-**Alternative:** `bridge/nest_alarm_bridge.py` does steps 1–4 from a computer
+**Alternative:** `bridge/nest_alarm_bridge.py serve` does steps 2–5 from a computer
 on your network and serves `{"ok", "next": {epoch, status, label}}` at
 `http://<computer>:8787/alarm`. The display uses it when the Nest speaker
 setting is an `http://` URL.
@@ -202,8 +213,11 @@ WiFiManager 2.0.17. Platform: espressif32 8.0.0 (Arduino-ESP32 3.3).
 
 ### Timing
 
-- Sync every 5 minutes, plus a forced sync 20 s after local midnight. After a
-  failure, retry in 60 s.
+- The alarm is read every 60 s; the calendar and clock every 2 minutes, 20 s
+  after local midnight, and when BOOT is pressed. After a failure, retry in
+  60 s. The sync task runs at idle priority, so a stalled HTTPS read can't
+  starve the watchdog.
+- The agenda switches between Today and Tomorrow every 6 s (`kAgendaPageS`).
 - NTP servers: time.google.com, pool.ntp.org, time.cloudflare.com.
 - Data is marked stale (amber dot) after 30 minutes without a good calendar
   sync. The screen keeps showing the last good data.

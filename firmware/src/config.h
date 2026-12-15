@@ -41,20 +41,32 @@ constexpr bool kPanelBGR = false;     // flip if red and blue are swapped
 constexpr uint32_t kSpiHz = 40000000;
 
 // Sync
-constexpr uint32_t kSyncIntervalS = 5 * 60;
+// Every sync reads the Nest alarm (speaker on the Wi-Fi, fast); the calendar
+// and the clock are fetched on every kCalendarIntervalS, at midnight and on
+// the BOOT button. Wi-Fi is only on during a sync (the light sensor needs it off).
+constexpr uint32_t kSyncIntervalS = 60;
+constexpr uint32_t kCalendarIntervalS = 2 * 60;
 constexpr uint32_t kRetryIntervalS = 60;
 constexpr uint32_t kWifiTimeoutMs = 15000;
 constexpr uint32_t kHttpTimeoutMs = 15000;
 constexpr uint32_t kStaleAfterS = 30 * 60;  // amber status dot after this
 
 // Auto-brightness. Values are 0-255 of full brightness.
-// Divider voltage at GPIO4 rises with light: ~0 V in the dark, ~3 V in sun.
-constexpr int kLdrDarkMv = 200;      // at or below: kBrightMin
-constexpr int kLdrBrightMv = 2500;   // at or above: kBrightMax
-constexpr uint8_t kBrightMin = 28;
+// Divider voltage at GPIO4 rises with light: ~0 V in the dark, ~1 V in a dim
+// room, ~2.3 V in a lit room, ~3 V in sun. Brightness follows the square of
+// the position between the two ends, so it falls off quickly as it gets dark.
+constexpr int kLdrDarkMv = 100;      // at or below: kBrightMin
+constexpr int kLdrBrightMv = 2400;   // at or above: kBrightMax
+// 9 is the dimmest level that still shows white text (as the faintest grey):
+// below it the 5-bit red and blue channels round to 0. The backlight itself
+// stays on (no BLK pin), so the panel keeps a faint glow even at 0.
+constexpr uint8_t kBrightMin = 9;
 constexpr uint8_t kBrightMax = 255;
 constexpr uint8_t kBrightDefault = 200;  // until the first reading
 constexpr float kBrightTauS = 1.5f;      // fade time constant
+
+// The agenda alternates between today and tomorrow every this many seconds.
+constexpr uint32_t kAgendaPageS = 6;
 
 // Setup portal
 constexpr const char* kApName = "DayDial-Setup";

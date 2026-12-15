@@ -26,7 +26,7 @@ uint32_t gLastMs = 0;
 float targetFor(float mv) {
   float t = (mv - cfg::kLdrDarkMv) / float(cfg::kLdrBrightMv - cfg::kLdrDarkMv);
   t = t < 0 ? 0 : (t > 1 ? 1 : t);
-  return cfg::kBrightMin + t * (cfg::kBrightMax - cfg::kBrightMin);
+  return cfg::kBrightMin + t * t * (cfg::kBrightMax - cfg::kBrightMin);
 }
 
 }  // namespace

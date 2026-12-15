@@ -92,7 +92,7 @@ class EndToEndTest(unittest.TestCase):
 
     def config(self, token="local-token-123", key=""):
         return nab.Config(username="", master_token="", device_name="Bedroom",
-                          device_ip="127.0.0.1", local_token=token, port=0, key=key)
+                          device_ip="127.0.0.1", local_token=token, port=0, key=key, feed_url="")
 
     def serve(self, bridge):
         server = ThreadingHTTPServer(("127.0.0.1", 0), nab.make_handler(bridge))
@@ -142,6 +142,56 @@ class EndToEndTest(unittest.TestCase):
         state = nab.Bridge(self.config(), demo=True).poll_once()
         self.assertTrue(state["ok"])
         self.assertGreater(state["next"]["epoch"], time.time())
+
+
+class CloudTest(unittest.TestCase):
+    """cmd_cloud against a fake Apps Script: POST, 302, then the reply on GET."""
+
+    def test_sends_master_token_and_saves_url(self):
+        posted = []
+
+        class FakeScript(BaseHTTPRequestHandler):
+            def do_POST(self):  # noqa: N802
+                posted.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                self.send_response(302)
+                self.send_header("Location", "/echo")
+                self.end_headers()
+
+            def do_GET(self):  # noqa: N802
+                body = json.dumps({"ok": True, "speakers": ["Bedroom speaker"]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), FakeScript)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        env_file = os.path.join(tmp, ".env")
+        url = f"http://127.0.0.1:{server.server_port}/exec?key=k123"
+        cfg = nab.Config(username="me@example.com", master_token="aas_et/abc", device_name="",
+                         device_ip="", local_token="", port=0, key="", feed_url=url)
+        old_env, nab.ENV_FILE = nab.ENV_FILE, env_file
+        try:
+            nab.cmd_cloud(cfg)
+        finally:
+            nab.ENV_FILE = old_env
+        self.assertEqual(posted, [("/exec?key=k123",
+                                   {"google": {"username": "me@example.com", "master_token": "aas_et/abc"}})])
+        with open(env_file, encoding="utf-8") as f:
+            self.assertIn(f"DAYDIAL_FEED_URL={url}", f.read())
+
+    def test_needs_a_master_token(self):
+        cfg = nab.Config(username="", master_token="", device_name="", device_ip="",
+                         local_token="", port=0, key="", feed_url="http://x/?key=1")
+        with self.assertRaises(SystemExit):
+            nab.cmd_cloud(cfg)
 
 
 if __name__ == "__main__":

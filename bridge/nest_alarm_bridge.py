@@ -13,7 +13,9 @@ serves it to the ESP32 as a tiny JSON reply:
     "next" is null when no alarm is set.
 
 Commands:
-    python3 nest_alarm_bridge.py token          one-time: get a master token (to GitHub secrets and/or .env)
+    python3 nest_alarm_bridge.py token          one-time: get a master token (saved to .env)
+    python3 nest_alarm_bridge.py cloud          one-time: send it to your DayDial calendar script,
+                                                which then keeps the display's speaker tokens fresh
     python3 nest_alarm_bridge.py devices        list the Google speakers found
     python3 nest_alarm_bridge.py alarms         print every speaker's alarms once
     python3 nest_alarm_bridge.py serve          run the bridge for the display
@@ -29,9 +31,7 @@ import argparse
 import getpass
 import json
 import os
-import shutil
 import ssl
-import subprocess
 import sys
 import threading
 import time
@@ -77,6 +77,7 @@ class Config:
     local_token: str
     port: int
     key: str
+    feed_url: str
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -89,6 +90,7 @@ class Config:
             local_token=e("NEST_LOCAL_TOKEN", "").strip(),
             port=int(e("BRIDGE_PORT", "8787")),
             key=e("BRIDGE_KEY", "").strip(),
+            feed_url=e("DAYDIAL_FEED_URL", "").strip(),
         )
 
 
@@ -376,39 +378,38 @@ def cmd_token(cfg: Config) -> None:
     if not master or not master.startswith("aas_et/"):
         sys.exit("Google did not return a master token. Get a fresh cookie and try again.")
     print("\nGot a master token. It gives full access to your Google account: keep it private.")
-    saved = False
-    repo = _github_repo()
-    if repo and _yes(f"Store it as an encrypted GitHub Actions secret in {repo}, so the display "
-                     f"gets alarms without this computer? [Y/n] "):
-        for name, value in (("GOOGLE_USERNAME", username), ("GOOGLE_MASTER_TOKEN", master)):
-            subprocess.run(["gh", "secret", "set", name, "--repo", repo], input=value, text=True,
-                           check=True, stdout=subprocess.DEVNULL)
-        print(f"Stored in {repo}. Next: gh workflow run nest-token.yml --repo {repo}")
-        saved = True
-    if _yes(f"Save it to {ENV_FILE} too (needed only to run the bridge on this computer)? "
-            f"[{'y/N' if saved else 'Y/n'}] ", default=not saved):
-        _write_env({"GOOGLE_USERNAME": username, "GOOGLE_MASTER_TOKEN": master})
-        print("Saved (file permissions set to owner-only). Next: python3 nest_alarm_bridge.py devices")
-        saved = True
-    if not saved:
-        print("Not saved. Put this in GOOGLE_MASTER_TOKEN yourself:\n" + master)
+    _write_env({"GOOGLE_USERNAME": username, "GOOGLE_MASTER_TOKEN": master})
+    print(f"Saved to {ENV_FILE} (owner-only file permissions).")
+    print("Next: python3 nest_alarm_bridge.py cloud   (or: devices, to run the bridge here)")
 
 
-def _yes(prompt: str, default: bool = True) -> bool:
-    answer = input(prompt).strip().lower()
-    return default if not answer else answer in ("y", "yes")
+def cmd_cloud(cfg: Config) -> None:
+    """Sends the master token to the DayDial calendar script, which then
+    refreshes the speakers' local tokens on its own every few hours."""
+    if not cfg.master_token.startswith("aas_et/") or not cfg.username:
+        sys.exit("No master token in .env yet. Run: python3 nest_alarm_bridge.py token")
+    feed_url = cfg.feed_url or input("Calendar URL (the one the display uses, with ?key=): ").strip()
+    if "?key=" not in feed_url:
+        sys.exit("That URL has no ?key=... part. Use the full calendar URL from the display setup.")
+    import requests  # installed with glocaltokens
 
-
-def _github_repo() -> str:
-    """owner/name of this checkout's GitHub repo, if the gh CLI is set up."""
-    if not shutil.which("gh"):
-        return ""
+    body = {"google": {"username": cfg.username, "master_token": cfg.master_token}}
     try:
-        out = subprocess.run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
-                             cwd=HERE, capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.TimeoutExpired):
-        return ""
-    return out.stdout.strip() if out.returncode == 0 else ""
+        # Apps Script answers a POST with a redirect; requests follows it as a GET.
+        reply = requests.post(feed_url, json=body, timeout=90).json()
+    except (requests.RequestException, ValueError) as e:
+        sys.exit(f"The calendar script did not answer with JSON ({e.__class__.__name__}). "
+                 "Check the URL, and that the script was redeployed after the update.")
+    if reply.get("ok"):
+        _write_env({"DAYDIAL_FEED_URL": feed_url})
+        print("Stored in your calendar script. It now refreshes the speaker tokens every 6 hours.")
+        print("Speakers: " + ", ".join(reply.get("speakers", [])))
+        print("The display picks them up within 2 minutes (or press BOOT).")
+    elif reply.get("stored"):
+        sys.exit(f"Stored, but fetching the speaker tokens failed: {reply.get('error')}\n"
+                 "Open the script, choose setupNest in the function menu and press Run.")
+    else:
+        sys.exit(f"The calendar script refused it: {reply.get('error')}")
 
 
 def _write_env(values: dict) -> None:
@@ -440,6 +441,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("devices", help="list Google speakers")
     sub.add_parser("alarms", help="print alarms once")
     sub.add_parser("token", help="get a master token from a browser cookie")
+    sub.add_parser("cloud", help="send the master token to your DayDial calendar script")
     args = parser.parse_args(argv)
 
     cfg = Config.from_env()
@@ -453,6 +455,8 @@ def main(argv: list[str] | None = None) -> None:
         cmd_alarms(cfg)
     elif args.command == "token":
         cmd_token(cfg)
+    elif args.command == "cloud":
+        cmd_cloud(cfg)
 
 
 if __name__ == "__main__":

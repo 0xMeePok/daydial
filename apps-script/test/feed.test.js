@@ -49,7 +49,7 @@ function load(tz, events, secret = 'test-secret-123456') {
       getCalendarById: () => null,
       GuestStatus: { NO: 'NO' },
     },
-    Utilities: { formatDate, getUuid: () => '0' },
+    Utilities: { formatDate, getUuid: () => '0123abcd-4567-89ef-0123-456789abcdef' },
     Session: { getScriptTimeZone: () => tz },
     ContentService: {
       MimeType: { JSON: 'json' },
@@ -57,11 +57,18 @@ function load(tz, events, secret = 'test-secret-123456') {
     },
     Logger: { log: () => {} },
     PropertiesService: { getScriptProperties: () => props },
+    UrlFetchApp: { fetch: (url, opts) => fake.fetch(url, opts) },
+    ScriptApp: {
+      getProjectTriggers: () => fake.triggers.map((t) => ({ getHandlerFunction: () => t.split('/')[0] })),
+      newTrigger: (name) => ({ timeBased: () => ({ everyHours: (h) => ({ create: () => fake.triggers.push(name + '/' + h) }) }) }),
+    },
   };
+  const fake = { triggers: [], requests: [], fetch: () => { throw new Error('no network in tests'); } };
+  ctx.fake = fake;
   vm.createContext(ctx);
   let src = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
   src = src.replace("const SECRET_KEY = 'CHANGE-ME';", `const SECRET_KEY = '${secret}';`);
-  vm.runInContext(src + '\nthis.buildDay_ = buildDay_; this.doGet = doGet; this.localMidnight_ = localMidnight_; this.doPost = doPost; this.nestTokens_ = nestTokens_;', ctx);
+  vm.runInContext(src + '\nthis.buildDay_ = buildDay_; this.doGet = doGet; this.localMidnight_ = localMidnight_; this.doPost = doPost; this.nestTokens_ = nestTokens_; this.refreshNest = refreshNest; this.pbFields_ = pbFields_;', ctx);
   return ctx;
 }
 
@@ -92,6 +99,10 @@ function load(tz, events, secret = 'test-secret-123456') {
   assert.strictEqual(day.events[1].s, Date.parse('2026-12-15T14:00:00Z') / 1000);
 
   // web app entry point and key check
+  // Tomorrow: its all-day event only (today's evening event ends before midnight).
+  assert.strictEqual(day.tomorrow.date, '2026-12-16');
+  assert.deepStrictEqual(Array.from(day.tomorrow.events, (e) => e.t), ['Tomorrow all-day']);
+  assert.strictEqual(day.tomorrow.events[0].ad, true);
   assert.match(ctx.doGet({ parameter: { key: 'nope' } }).text, /wrong key/);
   assert.match(ctx.doGet({ parameter: { key: 'test-secret-123456' } }).text, /"ok":true/);
   assert.match(load(tz, [], 'CHANGE-ME').doGet({ parameter: { key: 'CHANGE-ME' } }).text, /set SECRET_KEY/);
@@ -108,23 +119,78 @@ function load(tz, events, secret = 'test-secret-123456') {
   assert.strictEqual(kol.localMidnight_(new Date('2026-12-15T20:00:00Z'), 'Asia/Kolkata', 0).toISOString(), '2026-12-15T18:30:00.000Z');
 }
 
-// 3. Nest tokens: stored by doPost, served by doGet, dropped when too old.
+// 3. Nest tokens: master token stored by doPost, speaker tokens fetched from
+//    Google (faked here), served by doGet, dropped when too old.
 {
+  // Minimal protobuf writer for the fake Google Home reply.
+  const varint = (n) => { const out = []; while (n >= 128) { out.push((n % 128) + 128); n = Math.floor(n / 128); } out.push(n); return out; };
+  const field = (num, bytes) => [...varint(num * 8 + 2), ...varint(bytes.length), ...bytes];
+  const str = (num, text) => field(num, [...Buffer.from(text, 'utf8')]);
+  const device = (name, token, model) => field(7, [
+    ...varint(6 * 8 + 0), ...varint(300),          // a number field (skipped)
+    ...str(4, name),
+    ...(model ? field(17, [...str(1, 'Google'), ...str(2, model)]) : []),
+    ...[1 * 8 + 1, 1, 2, 3, 4, 5, 6, 7, 8],        // a fixed64 field (skipped)
+    ...(token ? str(28, token) : []),
+  ]);
+  const longToken = 'x'.repeat(200);
+  const reply = [
+    ...varint(1 * 8 + 0), ...varint(1765800000123), // timestamp (skipped)
+    ...field(2, [
+      ...str(1, 'home-1'),
+      ...device('Back light', 'light-tok', 'Smart bulb'),
+      ...device('Küche speaker', longToken, 'Google Nest Mini'),
+      ...device('Old speaker', '', 'Google Home'),
+    ]),
+  ];
+  const javaBytes = reply.map((b) => (b > 127 ? b - 256 : b)); // getContent() gives signed bytes
+
   const ctx = load('America/New_York', []);
   const key = 'test-secret-123456';
   const post = (body, k = key) => JSON.parse(ctx.doPost({ parameter: { key: k }, postData: { contents: body } }).text);
   const get = () => JSON.parse(ctx.doGet({ parameter: { key } }).text);
+  const google = { google: { username: 'me@example.com', master_token: 'aas_et/secret' } };
+  let authReply = 'SID=x\nAuth=ya29.access\nExpiry=1\n';
+  ctx.fake.fetch = (url, opts) => {
+    ctx.fake.requests.push({ url, opts });
+    if (url === 'https://android.clients.google.com/auth') {
+      return { getContentText: () => authReply, getResponseCode: () => (authReply.includes('Auth=') ? 200 : 403) };
+    }
+    assert.ok(url.endsWith('/$rpc/google.internal.home.foyer.v1.StructuresService/GetHomeGraph'));
+    assert.strictEqual(opts.headers.Authorization, 'Bearer ya29.access');
+    return { getResponseCode: () => 200, getContent: () => javaBytes };
+  };
 
   assert.strictEqual(get().nest, undefined);
   assert.strictEqual(post('{}', 'nope').error, 'wrong key');
   assert.strictEqual(post('not json').error, 'body is not JSON');
-  assert.strictEqual(post('{"devices": [{"name": "Kitchen"}]}').ok, false);
-  const devices = [{ name: 'Bedroom speaker', token: 'tok-1', hardware: 'Google Nest Mini' },
-    { name: 'TV', token: 'tok-2' }, { name: 'No token', token: '' }];
-  assert.deepStrictEqual(post(JSON.stringify({ devices })), { ok: true, saved: 2 });
+  assert.match(post('{"google": {"username": "me@example.com", "master_token": "nope"}}').error, /master_token/);
+  assert.strictEqual(ctx.fake.requests.length, 0);
+
+  assert.deepStrictEqual(post(JSON.stringify(google)), { ok: true, speakers: ['Küche speaker', 'Back light'] });
+  const auth = ctx.fake.requests[0].opts.payload;
+  assert.strictEqual(auth.Email, 'me@example.com');
+  assert.strictEqual(auth.EncryptedPasswd, 'aas_et/secret');
+  assert.strictEqual(auth.androidId, '0123abcd456789ef');
+  assert.deepStrictEqual(ctx.fake.triggers, ['refreshNest/6']);
   const nest = get().nest;
   assert.ok(nest.age >= 0 && nest.age < 5);
-  assert.deepStrictEqual(Array.from(nest.devices, (d) => [d.n, d.t]), [['Bedroom speaker', 'tok-1'], ['TV', 'tok-2']]);
+  assert.deepStrictEqual(Array.from(nest.devices, (d) => [d.n, d.t]),
+    [['Küche speaker', longToken], ['Back light', 'light-tok']]);
+
+  // Sending the token again keeps a single timer.
+  post(JSON.stringify(google));
+  assert.deepStrictEqual(ctx.fake.triggers, ['refreshNest/6']);
+
+  // A revoked master token: stored, but the error says what to do.
+  authReply = 'Error=BadAuthentication\n';
+  const failed = post(JSON.stringify(google));
+  assert.strictEqual(failed.ok, false);
+  assert.strictEqual(failed.stored, true);
+  assert.match(failed.error, /HTTP 403, BadAuthentication.*token command/);
+
+  // A cut-off reply is an error, not an empty list.
+  assert.throws(() => ctx.pbFields_(reply.slice(0, 40), 0, 40, () => {}), /protobuf/);
 
   // 37 hours later the tokens have expired, so they are not sent.
   const later = new Date(Date.now() + 37 * 3600 * 1000);

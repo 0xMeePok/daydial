@@ -79,56 +79,44 @@ events. Treat the full URL like a password.
 
 Google has no official way to read Nest alarms, but the speaker answers a local
 API on your Wi-Fi (the one the Home Assistant Google Home integration uses).
-It needs a "local token" that changes about once a day. A GitHub Action in
-this repo gets a fresh token from Google every 6 hours and stores it in your
-calendar feed. The display picks it up with the calendar, finds the speaker on
-your Wi-Fi and asks it for the next alarm. No computer has to stay on.
+It needs a "local token" that changes about once a day. Your calendar script
+(step 3) gets a fresh one from Google every 6 hours and adds it to the feed.
+The display picks it up with the calendar, finds the speaker on your Wi-Fi and
+asks it for the next alarm. No computer has to stay on.
 
-**One-time: get a master token.** This is the only part that needs a
-computer, and only once. In a terminal, in this repo:
+**One-time: get a master token and hand it to your script.** This is the only
+part that needs a computer, and only once. In a terminal, in this repo:
 
 ```bash
 cd bridge
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python nest_alarm_bridge.py token
+.venv/bin/python nest_alarm_bridge.py cloud
 ```
 
-Requires Python 3.12 or newer. The command walks you through it: sign in at
+Requires Python 3.12 or newer. `token` walks you through it: sign in at
 `accounts.google.com/EmbeddedSetup` in a private browser window, copy the
-`oauth_token` cookie and paste it into the prompt. Answer **Y** to store the
-token as an encrypted GitHub Actions secret (it uses the `gh` command, signed
-in to your GitHub account).
+`oauth_token` cookie and paste it into the prompt. It saves the master token in
+`bridge/.env`. `cloud` asks for your calendar URL (the full URL from step 3,
+including `?key=`), sends the master token to your script once, and lists the
+speakers it found.
 
-> The master token gives full access to your Google account. It's stored only
-> as an encrypted secret that this repo's Actions can read, and the Action
-> never prints it. If it ever leaks, change your Google password: that
-> revokes it.
+If `cloud` says "Stored, but fetching the speaker tokens failed" with a
+permission error, open the script, choose **setupNest** in the function menu
+and press **Run**. Google asks you to allow two more permissions, "Connect to
+an external service" and "Allow this application to run when you are not
+present": tick both. The log then lists your speakers, and a 6-hour timer is
+set up.
 
-**Tell the Action where your calendar feed is** (the full URL from step 3,
-including `?key=`):
+> The master token gives full access to your Google account. It's stored in
+> `bridge/.env` (readable only by you) and in your script's properties, which
+> only your Google account can see. The script never returns it. If it ever
+> leaks, change your Google password: that revokes it.
 
-```bash
-gh secret set DAYDIAL_FEED_URL
-```
-
-Optional: if you have several speakers and want only one, set its name as it
-appears in the Google Home app:
-
-```bash
-gh variable set NEST_DEVICE_NAME --body "Bedroom speaker"
-```
-
-**Run it once now** (after that it runs every 6 hours by itself):
-
-```bash
-gh workflow run nest-token.yml
-gh run watch
-```
-
-The log lists the speakers it found. Open your calendar URL in a browser: it
-now ends with a `"nest"` section. If a scheduled run fails (for example the
-master token stopped working), GitHub emails you.
+Open your calendar URL in a browser: it now ends with a `"nest"` section. If
+the master token stops working, the feed drops that section after 36 hours and
+the display shows `--:--`; run `token` and `cloud` again.
 
 **On the display** leave **Nest speaker** empty: it finds the speaker by
 name on your Wi-Fi. If that doesn't work on your router, enter the speaker's
@@ -177,8 +165,8 @@ it received, and the light sensor reading every 15 seconds.
 | "Calendar error" with "not JSON (check deploy access)" | The deployment's access isn't "Anyone", or the URL is the `/dev` test URL. Deploy again as in step 3 |
 | "Calendar error" with "wrong key" | The `?key=` part doesn't match `SECRET_KEY` |
 | "Calendar error" with "set SECRET_KEY in Code.gs" | Step 3.3 was skipped, or the deployment is an old version |
-| Alarm shows `--:--` | Check the serial log for a `Nest:` line. "no token in the feed yet": run the GitHub Action (step 4). "speaker not found": enter the speaker's IP as the Nest speaker setting. "token rejected": the Action hasn't run for over a day; check its runs on GitHub |
-| GitHub Action fails | Open the run's log. "missing secrets": step 4 was skipped. A Google login error: run the `token` command again |
-| Brightness never changes | Watch the `light … mV` log line while covering the sensor. If the value doesn't move, check column 25 (D4, sensor, resistor). Adjust `kLdrDarkMv` and `kLdrBrightMv` to your room |
+| Alarm shows `--:--` | Check the serial log for a `Nest:` line. "no token in the feed yet": run `cloud` (step 4), then **setupNest** if it asks. "speaker not found": enter the speaker's IP as the Nest speaker setting. "token rejected": the script's 6-hour timer has stopped; run **setupNest** in the script |
+| `setupNest` fails with a Google login error | The master token stopped working (for example after a password change): run `token` and `cloud` again |
+| Brightness never changes | Watch the `light … mV` log line while covering the sensor. A value stuck at about 3150 mV means D4 is tied to 3.3 V: check that the 10 kΩ resistor's legs are in 25d and 29d (not 30d) and the D4 wire is in 25a. Adjust `kLdrDarkMv` and `kLdrBrightMv` to your room |
 | Amber dot at the bottom | No good calendar sync for 30 minutes. The screen shows the last data it got |
 | Red dot at the bottom | Wi-Fi or calendar error; the message is on screen |
