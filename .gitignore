@@ -1,0 +1,16 @@
+# PlatformIO
+firmware/.pio/
+firmware/.vscode/
+
+# desktop preview build output
+tools/preview/build/
+tools/preview/out/
+
+# bridge secrets and Python
+bridge/.env
+bridge/.venv/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
