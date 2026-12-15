@@ -179,8 +179,22 @@ void parseDay(JsonArrayConst events, const char* date, DayData& d) {
   d.valid = true;
 }
 
+// Arduino's Stream::timedRead() polls read() in a tight loop until its timeout.
+// When a TLS connection drops mid-body (mbedTLS -76), HTTPClient::getString()
+// sits in that loop and IDLE0 starves until the task watchdog reboots the
+// board. Sleeping a tick whenever no byte is ready keeps the wait harmless.
+template <class Client>
+class Yielding : public Client {
+ public:
+  int read() override {
+    int c = Client::read();
+    if (c < 0) vTaskDelay(1);
+    return c;
+  }
+};
+
 bool fetchCalendar() {
-  WiFiClientSecure tls;
+  Yielding<WiFiClientSecure> tls;
   tls.setCACert(kGoogleRootsPem);
   HTTPClient http;
   http.setReuse(false);
@@ -270,7 +284,7 @@ void setAlarm(const AlarmData& a) {
 }
 
 void fetchAlarmBridge() {
-  WiFiClient tcp;
+  Yielding<WiFiClient> tcp;
   HTTPClient http;
   http.setReuse(false);
   http.setTimeout(6000);
@@ -311,7 +325,7 @@ void fetchAlarmBridge() {
 // Returns the HTTP status (200 ok, 404 = none set or still starting, 401 =
 // token rejected) or a negative HTTPClient error.
 int readSpeaker(const IPAddress& ip, const char* token, AlarmData& best, time_t now) {
-  WiFiClientSecure tls;
+  Yielding<WiFiClientSecure> tls;
   tls.setInsecure();  // the speaker has a self-signed certificate; LAN only
   HTTPClient http;
   http.setReuse(false);
@@ -521,8 +535,7 @@ void start(const Settings& s) {
   gSettings = s;
   mutate([&](Snapshot& snap) { snap.status.alarmConfigured = true; });
   WiFi.mode(WIFI_OFF);
-  // Idle priority: HTTPClient busy-waits while a read times out, and at a
-  // higher priority that starves IDLE0 until the task watchdog reboots.
+  // Lowest priority: a sync is never urgent, and core 0 also runs Wi-Fi.
   xTaskCreatePinnedToCore(taskMain, "sync", 16384, nullptr, tskIDLE_PRIORITY, &gTask, 0);
 }
 

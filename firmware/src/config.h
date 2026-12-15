@@ -52,11 +52,12 @@ constexpr uint32_t kHttpTimeoutMs = 15000;
 constexpr uint32_t kStaleAfterS = 30 * 60;  // amber status dot after this
 
 // Auto-brightness. Values are 0-255 of full brightness.
-// Divider voltage at GPIO4 rises with light: ~0 V in the dark, ~1 V in a dim
-// room, ~2.3 V in a lit room, ~3 V in sun. Brightness follows the square of
-// the position between the two ends, so it falls off quickly as it gets dark.
-constexpr int kLdrDarkMv = 100;      // at or below: kBrightMin
-constexpr int kLdrBrightMv = 2400;   // at or above: kBrightMax
+// Divider voltage at GPIO4 rises with light. Measured on the prototype:
+// about 0.15 V with the sensor covered, 0.7-1.0 V in a room with the lights
+// on, more under a torch or daylight. Brightness follows the square of the
+// position between the two ends, so it falls off quickly as it gets dark.
+constexpr int kLdrDarkMv = 50;      // at or below: kBrightMin
+constexpr int kLdrBrightMv = 800;   // at or above: kBrightMax
 // 9 is the dimmest level that still shows white text (as the faintest grey):
 // below it the 5-bit red and blue channels round to 0. The backlight itself
 // stays on (no BLK pin), so the panel keeps a faint glow even at 0.

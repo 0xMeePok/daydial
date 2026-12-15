@@ -79,10 +79,11 @@ over SPI, every pixel's red, green and blue values are scaled by the current
 brightness.
 
 - Brightness range is 9–255 (`kBrightMin`, `kBrightMax`), on a curve from
-  100 mV (dark) to 2400 mV (bright): brightness grows with the square of the
-  voltage, so a dim room (about 1 V) gets about 20 % and a nearly dark one
-  about 4 %. 9 is the lowest level at which white text still has all three
-  colours; below it the clock turns green and then disappears.
+  50 mV (dark) to 800 mV (bright), measured on the prototype: about 0.15 V
+  with the sensor covered and 0.7–1.0 V in a room with the lights on.
+  Brightness grows with the square of the voltage, so 0.15 V gives about 5 %
+  and 0.5 V about 40 %. 9 is the lowest level at which white text still has
+  all three colours; below it the clock turns green and then disappears.
 - Readings are taken every 100 ms, smoothed with a running average, and eased
   in with a 1.5 s time constant, so the screen doesn't flicker.
 - The limitation: the backlight itself stays fully on. Dimmed text gets
