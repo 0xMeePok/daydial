@@ -9,6 +9,16 @@
 #include "config.h"
 #include "ui.h"
 
+// Optional, not in git: firmware/src/local_config.h can set
+//   #define DAYDIAL_DEFAULT_CALENDAR_URL "https://script.google.com/.../exec?key=..."
+// so the setup page starts with the calendar URL filled in.
+#if __has_include("local_config.h")
+#include "local_config.h"
+#endif
+#ifndef DAYDIAL_DEFAULT_CALENDAR_URL
+#define DAYDIAL_DEFAULT_CALENDAR_URL ""
+#endif
+
 namespace settings {
 namespace {
 constexpr const char* kNamespace = "daydial";
@@ -17,11 +27,15 @@ constexpr const char* kNamespace = "daydial";
 Settings load() {
   Settings s;
   Preferences p;
-  if (p.begin(kNamespace, /*readOnly=*/true)) {
-    s.ssid = p.getString("ssid", "");
-    s.pass = p.getString("pass", "");
-    s.calendarUrl = p.getString("cal", "");
-    s.alarmUrl = p.getString("alarm", "");
+  // Opened read-write so a first boot creates the namespace instead of
+  // logging "nvs_open failed: NOT_FOUND". Nothing is written here.
+  if (p.begin(kNamespace, /*readOnly=*/false)) {
+    // getString() logs an error for a missing key, so check first.
+    auto str = [&p](const char* key) { return p.isKey(key) ? p.getString(key, "") : String(); };
+    s.ssid = str("ssid");
+    s.pass = str("pass");
+    s.calendarUrl = p.isKey("cal") ? str("cal") : String(DAYDIAL_DEFAULT_CALENDAR_URL);
+    s.alarmUrl = str("alarm");
     s.clock24h = p.getBool("h24", true);
     p.end();
   }
@@ -55,7 +69,7 @@ void runPortal(const Settings& current, uint32_t timeoutS) {
       "cal", "Calendar URL (Apps Script web app, ends with ?key=...)",
       current.calendarUrl.c_str(), 400);
   WiFiManagerParameter alarm(
-      "alarm", "Nest alarm bridge URL (optional, e.g. http://192.168.1.20:8787/alarm)",
+      "alarm", "Nest speaker (optional): leave empty to find it automatically, or enter its IP address",
       current.alarmUrl.c_str(), 200);
   WiFiManagerParameter clock24h(
       "h24", "24-hour clock", "1", 2,

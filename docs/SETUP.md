@@ -1,8 +1,8 @@
 # DayDial setup
 
-Five steps, in this order: wire it, flash it, make the calendar feed, start the
-alarm bridge, then enter everything in the display's setup page. The calendar
-and alarm parts are independent: the display works with either one alone.
+Five steps, in this order: wire it, flash it, make the calendar feed, set up
+the Nest alarm, then enter your Wi-Fi in the display's setup page. Once set
+up, nothing depends on a computer at home.
 
 ## 1. Wire it
 
@@ -75,105 +75,73 @@ new URL, which you'd then have to enter on the display again.
 "Anyone" means anyone who has both the URL and the key can read that day's
 events. Treat the full URL like a password.
 
-## 4. Alarm bridge (Nest Mini)
+## 4. Nest alarm (runs in the cloud, no computer needed)
 
-Google has no official way to read Nest alarms. The bridge uses the speaker's
-local API (the same one the Home Assistant Google Home integration uses). It
-needs a computer on the same Wi-Fi that stays on, for example a Mac that
-doesn't sleep, a Raspberry Pi or a home server.
+Google has no official way to read Nest alarms, but the speaker answers a local
+API on your Wi-Fi (the one the Home Assistant Google Home integration uses).
+It needs a "local token" that changes about once a day. A GitHub Action in
+this repo gets a fresh token from Google every 6 hours and stores it in your
+calendar feed. The display picks it up with the calendar, finds the speaker on
+your Wi-Fi and asks it for the next alarm. No computer has to stay on.
 
-Requires Python 3.12 or newer (`python3 --version`; on a Mac,
-`brew install python` gives a current one).
+**One-time: get a master token.** This is the only part that needs a
+computer, and only once. In a terminal, in this repo:
 
 ```bash
 cd bridge
 python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python nest_alarm_bridge.py token
 ```
 
-**Try the bridge without Google first:**
+Requires Python 3.12 or newer. The command walks you through it: sign in at
+`accounts.google.com/EmbeddedSetup` in a private browser window, copy the
+`oauth_token` cookie and paste it into the prompt. Answer **Y** to store the
+token as an encrypted GitHub Actions secret (it uses the `gh` command, signed
+in to your GitHub account).
+
+> The master token gives full access to your Google account. It's stored only
+> as an encrypted secret that this repo's Actions can read, and the Action
+> never prints it. If it ever leaks, change your Google password: that
+> revokes it.
+
+**Tell the Action where your calendar feed is** (the full URL from step 3,
+including `?key=`):
 
 ```bash
-python3 nest_alarm_bridge.py serve --demo
+gh secret set DAYDIAL_FEED_URL
 ```
 
-Open `http://localhost:8787/alarm` in a browser. You should see a fake 07:00
-alarm. Press Ctrl-C to stop it.
-
-**Get a master token (once):**
+Optional: if you have several speakers and want only one, set its name as it
+appears in the Google Home app:
 
 ```bash
-python3 nest_alarm_bridge.py token
+gh variable set NEST_DEVICE_NAME --body "Bedroom speaker"
 ```
 
-It walks you through it: sign in at `accounts.google.com/EmbeddedSetup` in a
-private browser window, copy the `oauth_token` cookie, and paste it into the
-prompt. The token is saved to `bridge/.env` with owner-only permissions.
-
-> The master token gives full access to your Google account. Keep `.env`
-> private. It's in `.gitignore`, so it never gets committed. If it leaks,
-> change your Google password: that revokes the token.
-
-**Check it can see your speaker and its alarms:**
+**Run it once now** (after that it runs every 6 hours by itself):
 
 ```bash
-python3 nest_alarm_bridge.py devices
-python3 nest_alarm_bridge.py alarms
+gh workflow run nest-token.yml
+gh run watch
 ```
 
-If `devices` finds nothing, set `NEST_DEVICE_NAME` (the name shown in the
-Google Home app) and `NEST_DEVICE_IP` in `.env`. Give the speaker a fixed IP
-in your router so it doesn't change. If you have several speakers,
-`NEST_DEVICE_NAME` also picks which one to read.
+The log lists the speakers it found. Open your calendar URL in a browser: it
+now ends with a `"nest"` section. If a scheduled run fails (for example the
+master token stopped working), GitHub emails you.
 
-**Run it:**
+**On the display** leave **Nest speaker** empty: it finds the speaker by
+name on your Wi-Fi. If that doesn't work on your router, enter the speaker's
+IP address instead (Google Home app → the speaker → Settings → Device
+information), and give it a fixed IP in your router.
 
-```bash
-python3 nest_alarm_bridge.py serve
-```
+### Alternative: a bridge on a computer at home
 
-On a Mac, allow incoming connections when the firewall asks. Find the
-computer's IP address with:
-
-```bash
-ipconfig getifaddr en0
-```
-
-Your alarm URL for the display is `http://<that IP>:8787/alarm`. Check it
-from your phone's browser on the same Wi-Fi. Give this computer a fixed IP in
-your router too. To require a key, set `BRIDGE_KEY` in `.env` and add
-`?key=<that value>` to the URL.
-
-**Keep it running on a Mac (optional).** Save this as
-`~/Library/LaunchAgents/com.daydial.bridge.plist`, replacing `/path/to` with
-the real path to the `bridge` folder (it must be a full path):
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>com.daydial.bridge</string>
-  <key>ProgramArguments</key><array>
-    <string>/path/to/bridge/.venv/bin/python3</string>
-    <string>/path/to/bridge/nest_alarm_bridge.py</string>
-    <string>serve</string>
-  </array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/tmp/daydial-bridge.log</string>
-  <key>StandardErrorPath</key><string>/tmp/daydial-bridge.log</string>
-</dict></plist>
-```
-
-Then load it:
-
-```bash
-launchctl load ~/Library/LaunchAgents/com.daydial.bridge.plist
-```
-
-Also turn on System Settings → Energy (or Battery → Options) → "Prevent
-automatic sleeping when the display is off".
+`bridge/nest_alarm_bridge.py serve` does the same job from a computer that
+stays on (Mac, Raspberry Pi, NAS). Run the `token` command, answer Y to save it
+to `bridge/.env`, then `.venv/bin/python nest_alarm_bridge.py serve` and enter
+`http://<computer IP>:8787/alarm` as the display's **Nest speaker** setting.
+`serve --demo` serves a fake 07:00 alarm for testing.
 
 ## 5. Set up the display
 
@@ -184,7 +152,7 @@ On first start the display shows **DayDial setup**.
 2. Tap **Configure WiFi** and fill in:
    - your Wi-Fi network and password (2.4 GHz only)
    - **Calendar URL**: the full URL from step 3, including `?key=…`
-   - **Nest alarm bridge URL**: from step 4, or leave it empty
+   - **Nest speaker**: leave it empty (or the speaker's IP, see step 4)
    - **24-hour clock**: tick it for 24 h, untick it for 12 h with AM/PM
 3. Tap **Save**. The display restarts, joins your Wi-Fi and shows your day.
 
@@ -209,8 +177,8 @@ it received, and the light sensor reading every 15 seconds.
 | "Calendar error" with "not JSON (check deploy access)" | The deployment's access isn't "Anyone", or the URL is the `/dev` test URL. Deploy again as in step 3 |
 | "Calendar error" with "wrong key" | The `?key=` part doesn't match `SECRET_KEY` |
 | "Calendar error" with "set SECRET_KEY in Code.gs" | Step 3.3 was skipped, or the deployment is an old version |
-| Alarm shows `--:--` | The display hasn't reached the bridge yet. Open the alarm URL on your phone. If that fails, check the bridge is running, the IP and the firewall |
-| Bridge log: "token rejected, refreshing tokens" | Normal once a day; it renews by itself. If it keeps happening, run `token` again |
+| Alarm shows `--:--` | Check the serial log for a `Nest:` line. "no token in the feed yet": run the GitHub Action (step 4). "speaker not found": enter the speaker's IP as the Nest speaker setting. "token rejected": the Action hasn't run for over a day; check its runs on GitHub |
+| GitHub Action fails | Open the run's log. "missing secrets": step 4 was skipped. A Google login error: run the `token` command again |
 | Brightness never changes | Watch the `light … mV` log line while covering the sensor. If the value doesn't move, check column 25 (D4, sensor, resistor). Adjust `kLdrDarkMv` and `kLdrBrightMv` to your room |
 | Amber dot at the bottom | No good calendar sync for 30 minutes. The screen shows the last data it got |
 | Red dot at the bottom | Wi-Fi or calendar error; the message is on screen |

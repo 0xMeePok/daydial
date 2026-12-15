@@ -33,6 +33,11 @@ function makeEvent({ title, start, end, allDay = false, color = '', declined = f
 }
 
 function load(tz, events, secret = 'test-secret-123456') {
+  const store = {};
+  const props = {
+    getProperty: (k) => (k in store ? store[k] : null),
+    setProperty: (k, v) => { store[k] = String(v); },
+  };
   const calendar = {
     getTimeZone: () => tz,
     getColor: () => '#9fc6e7',
@@ -51,11 +56,12 @@ function load(tz, events, secret = 'test-secret-123456') {
       createTextOutput: (text) => ({ setMimeType: () => ({ text }) }),
     },
     Logger: { log: () => {} },
+    PropertiesService: { getScriptProperties: () => props },
   };
   vm.createContext(ctx);
   let src = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
   src = src.replace("const SECRET_KEY = 'CHANGE-ME';", `const SECRET_KEY = '${secret}';`);
-  vm.runInContext(src + '\nthis.buildDay_ = buildDay_; this.doGet = doGet; this.localMidnight_ = localMidnight_;', ctx);
+  vm.runInContext(src + '\nthis.buildDay_ = buildDay_; this.doGet = doGet; this.localMidnight_ = localMidnight_; this.doPost = doPost; this.nestTokens_ = nestTokens_;', ctx);
   return ctx;
 }
 
@@ -100,6 +106,29 @@ function load(tz, events, secret = 'test-secret-123456') {
   assert.strictEqual(kol.buildDay_(new Date('2026-12-15T20:00:00Z')).date, '2026-12-16');
   assert.strictEqual(kol.buildDay_(new Date('2026-12-15T20:00:00Z')).offset, 330);
   assert.strictEqual(kol.localMidnight_(new Date('2026-12-15T20:00:00Z'), 'Asia/Kolkata', 0).toISOString(), '2026-12-15T18:30:00.000Z');
+}
+
+// 3. Nest tokens: stored by doPost, served by doGet, dropped when too old.
+{
+  const ctx = load('America/New_York', []);
+  const key = 'test-secret-123456';
+  const post = (body, k = key) => JSON.parse(ctx.doPost({ parameter: { key: k }, postData: { contents: body } }).text);
+  const get = () => JSON.parse(ctx.doGet({ parameter: { key } }).text);
+
+  assert.strictEqual(get().nest, undefined);
+  assert.strictEqual(post('{}', 'nope').error, 'wrong key');
+  assert.strictEqual(post('not json').error, 'body is not JSON');
+  assert.strictEqual(post('{"devices": [{"name": "Kitchen"}]}').ok, false);
+  const devices = [{ name: 'Bedroom speaker', token: 'tok-1', hardware: 'Google Nest Mini' },
+    { name: 'TV', token: 'tok-2' }, { name: 'No token', token: '' }];
+  assert.deepStrictEqual(post(JSON.stringify({ devices })), { ok: true, saved: 2 });
+  const nest = get().nest;
+  assert.ok(nest.age >= 0 && nest.age < 5);
+  assert.deepStrictEqual(Array.from(nest.devices, (d) => [d.n, d.t]), [['Bedroom speaker', 'tok-1'], ['TV', 'tok-2']]);
+
+  // 37 hours later the tokens have expired, so they are not sent.
+  const later = new Date(Date.now() + 37 * 3600 * 1000);
+  assert.strictEqual(ctx.nestTokens_(later), null);
 }
 
 console.log('apps-script feed tests passed');

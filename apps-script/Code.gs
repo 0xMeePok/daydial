@@ -8,7 +8,16 @@
  *
  * Reply:
  *   { ok, tz, offset (minutes from UTC), date ("YYYY-MM-DD"), now,
- *     events: [{ s, e (unix seconds), ad (all-day), t (title), c ("#rrggbb") }] }
+ *     events: [{ s, e (unix seconds), ad (all-day), t (title), c ("#rrggbb") }],
+ *     nest: { age (seconds), devices: [{ n (speaker name), t (local token) }] } }
+ *
+ * "nest" is only there when the GitHub Action (.github/workflows/nest-token.yml)
+ * has stored your speakers' local tokens in the last NEST_MAX_AGE_S seconds:
+ *
+ *   POST .../exec?key=<SECRET_KEY>   body: {"devices": [{"name": "...", "token": "..."}]}
+ *
+ * The display uses the token to read alarms from the speaker on your Wi-Fi.
+ * The token only works on your home network.
  */
 
 // Anyone with the web app URL *and* this key can read today's events.
@@ -22,6 +31,9 @@ const CALENDAR_IDS = ['primary'];
 const MAX_EVENTS = 16;      // the display keeps at most 16
 const SKIP_DECLINED = true; // hide events you said "No" to
 
+const NEST_MAX_AGE_S = 36 * 3600; // speaker tokens last about a day
+const NEST_MAX_DEVICES = 6;
+
 // Google Calendar's event colour palette (event colour id -> hex).
 const EVENT_COLORS = {
   '1': '#7986cb', '2': '#33b679', '3': '#8e24aa', '4': '#e67c73',
@@ -30,18 +42,55 @@ const EVENT_COLORS = {
 };
 
 function doGet(e) {
-  const params = (e && e.parameter) || {};
-  if (SECRET_KEY === 'CHANGE-ME' || SECRET_KEY.length < 12) {
-    return json_({ ok: false, error: 'set SECRET_KEY in Code.gs' });
-  }
-  if (params.key !== SECRET_KEY) {
-    return json_({ ok: false, error: 'wrong key' });
-  }
+  const keyError = keyError_(e);
+  if (keyError) return json_({ ok: false, error: keyError });
   try {
-    return json_(buildDay_(new Date()));
+    const now = new Date();
+    const day = buildDay_(now);
+    const nest = nestTokens_(now);
+    if (nest) day.nest = nest;
+    return json_(day);
   } catch (err) {
     return json_({ ok: false, error: String(err).slice(0, 80) });
   }
+}
+
+// Called by the GitHub Action with the speakers' current local tokens.
+function doPost(e) {
+  const keyError = keyError_(e);
+  if (keyError) return json_({ ok: false, error: keyError });
+  let body;
+  try {
+    body = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return json_({ ok: false, error: 'body is not JSON' });
+  }
+  const devices = (Array.isArray(body.devices) ? body.devices : [])
+    .filter(function (d) { return d && typeof d.name === 'string' && typeof d.token === 'string' && d.token; })
+    .slice(0, NEST_MAX_DEVICES)
+    .map(function (d) { return { n: d.name.slice(0, 60), t: d.token.slice(0, 250) }; });
+  if (!devices.length) return json_({ ok: false, error: 'no devices with a token' });
+  PropertiesService.getScriptProperties().setProperty('nest', JSON.stringify({
+    updated: Math.floor(Date.now() / 1000),
+    devices: devices,
+  }));
+  return json_({ ok: true, saved: devices.length });
+}
+
+function keyError_(e) {
+  const params = (e && e.parameter) || {};
+  if (SECRET_KEY === 'CHANGE-ME' || SECRET_KEY.length < 12) return 'set SECRET_KEY in Code.gs';
+  if (params.key !== SECRET_KEY) return 'wrong key';
+  return '';
+}
+
+function nestTokens_(now) {
+  const raw = PropertiesService.getScriptProperties().getProperty('nest');
+  if (!raw) return null;
+  const saved = JSON.parse(raw);
+  const age = Math.floor(now.getTime() / 1000) - saved.updated;
+  if (age > NEST_MAX_AGE_S) return null;
+  return { age: age, devices: saved.devices };
 }
 
 function buildDay_(now) {
@@ -101,15 +150,15 @@ function coversDay_(ev, today, scriptTz) {
   return first <= today && today < after;
 }
 
-// The display's fonts cover plain ASCII. Accents are folded (Café -> Cafe),
+// The display's fonts cover plain ASCII. Accents are folded (e acute -> e),
 // common punctuation is mapped, anything else is dropped.
 function asciiTitle_(title) {
   const s = String(title || '')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[‘’‚′]/g, "'")
-    .replace(/[“”„″]/g, '"')
-    .replace(/[–—−]/g, '-')
-    .replace(/…/g, '...')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u2018\u2019\u201a\u2032]/g, "'")
+    .replace(/[\u201c\u201d\u201e\u2033]/g, '"')
+    .replace(/[\u2013\u2014\u2212]/g, '-')
+    .replace(/\u2026/g, '...')
     .replace(/[^\x20-\x7E]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -148,4 +197,7 @@ function makeKey() {
 // permission prompt the first time).
 function testFeed() {
   Logger.log(JSON.stringify(buildDay_(new Date()), null, 2));
+  const nest = nestTokens_(new Date());
+  Logger.log(nest ? 'Nest tokens for: ' + nest.devices.map(function (d) { return d.n; }).join(', ') +
+    ' (' + Math.round(nest.age / 60) + ' min old)' : 'No Nest tokens yet (the GitHub Action stores them).');
 }

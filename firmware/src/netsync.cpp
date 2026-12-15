@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <ESPmDNS.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <WiFi.h>
@@ -25,6 +26,25 @@ volatile bool gRadioOn = false;
 volatile uint32_t gVersion = 1;
 Snapshot gShared;
 DayData gScratch;  // parse target, kept off the task stack
+
+// Speaker local tokens from the calendar feed (only the sync task uses these).
+constexpr int kMaxNest = 6;
+struct NestToken {
+  char name[64];
+  char token[256];
+};
+NestToken gNest[kMaxNest];
+int gNestCount = 0;
+
+// Speakers found on the Wi-Fi with mDNS, matched to a token by name.
+struct SpeakerAddr {
+  IPAddress ip;
+  char name[64];
+};
+SpeakerAddr gSpeakers[kMaxNest];
+int gSpeakerCount = 0;
+uint32_t gSpeakersAtMs = 0;
+constexpr uint32_t kRediscoverMs = 6UL * 3600 * 1000;
 
 template <typename F>
 void mutate(F&& f) {
@@ -51,7 +71,7 @@ void setError(char* dst, size_t len, const char* fmt, ...) {
 
 void loadCache() {
   Preferences p;
-  if (!p.begin(kCacheNs, true)) return;
+  if (!p.begin(kCacheNs, false)) return;  // read-write: creates it on first boot
   gShared.utcOffsetMin = p.getInt("off", 0);
   if (p.getBool("al_known", false)) {
     gShared.alarm.known = true;
@@ -184,6 +204,17 @@ bool fetchCalendar() {
   d.valid = true;
   int32_t offset = doc["offset"] | 0;
 
+  gNestCount = 0;
+  JsonArray nest = doc["nest"]["devices"];
+  for (JsonObject n : nest) {
+    const char* name = n["n"] | "";
+    const char* token = n["t"] | "";
+    if (gNestCount >= kMaxNest || !*name || !*token) continue;
+    strlcpy(gNest[gNestCount].name, name, sizeof gNest[0].name);
+    strlcpy(gNest[gNestCount].token, token, sizeof gNest[0].token);
+    gNestCount++;
+  }
+
   time_t now = time(nullptr);
   mutate([&](Snapshot& s) {
     s.day = d;
@@ -192,13 +223,30 @@ bool fetchCalendar() {
     s.status.calError[0] = 0;
   });
   saveOffset(offset);
-  log_i("Calendar: %u events for %s (UTC%+d min)", d.count, d.date, (int)offset);
+  log_i("Calendar: %u events for %s (UTC%+d min), Nest tokens: %d", d.count, d.date, (int)offset,
+        gNestCount);
   return true;
 }
 
-// ---- Nest alarm (LAN bridge, see bridge/) -----------------------------------
+// ---- Nest alarm -------------------------------------------------------------
+// Two ways in, picked by the "Nest speaker" setting:
+//  * empty or an IP address (normal): the calendar feed carries the speakers'
+//    local tokens (stored there by the GitHub Action). The display finds the
+//    speaker on the Wi-Fi with mDNS, or uses the IP, and asks it directly.
+//  * an http:// URL: the optional computer bridge, bridge/nest_alarm_bridge.py.
 
-void fetchAlarm() {
+void setAlarm(const AlarmData& a) {
+  time_t now = time(nullptr);
+  mutate([&](Snapshot& s) {
+    s.alarm = a;
+    s.status.lastAlarmOk = now;
+    s.status.alarmError[0] = 0;
+  });
+  saveAlarm(a);
+  log_i("Alarm: %s", a.set ? String((long)a.epoch).c_str() : "none");
+}
+
+void fetchAlarmBridge() {
   WiFiClient tcp;
   HTTPClient http;
   http.setReuse(false);
@@ -233,14 +281,145 @@ void fetchAlarm() {
     a.ringing = strcmp(next["status"] | "", "ringing") == 0;
     strlcpy(a.label, next["label"] | "", sizeof a.label);
   }
+  setAlarm(a);
+}
+
+// Asks one speaker for its alarms and keeps the earliest active one in `best`.
+// Returns the HTTP status (200 ok, 404 = none set or still starting, 401 =
+// token rejected) or a negative HTTPClient error.
+int readSpeaker(const IPAddress& ip, const char* token, AlarmData& best, time_t now) {
+  WiFiClientSecure tls;
+  tls.setInsecure();  // the speaker has a self-signed certificate; LAN only
+  HTTPClient http;
+  http.setReuse(false);
+  http.setTimeout(6000);
+  http.setConnectTimeout(4000);
+  char url[64];
+  snprintf(url, sizeof url, "https://%s:8443/setup/assistant/alarms", ip.toString().c_str());
+  if (!http.begin(tls, url)) return -1;
+  http.addHeader("cast-local-authorization-token", token);
+  http.addHeader("content-type", "application/json");
+  int code = http.GET();
+  String body = code == HTTP_CODE_OK ? http.getString() : String();
+  http.end();
+  if (code != HTTP_CODE_OK) return code;
+
+  JsonDocument filter;
+  filter["alarm"][0]["fire_time"] = true;
+  filter["alarm"][0]["status"] = true;
+  filter["alarm"][0]["label"] = true;
+  JsonDocument doc;
+  if (deserializeJson(doc, body, DeserializationOption::Filter(filter))) return -100;
+  for (JsonObject a : doc["alarm"].as<JsonArray>()) {
+    // status: 1 set, 2 ringing, 3 snoozed (0 none, 4 inactive, 5 missed)
+    int status = a["status"] | 0;
+    if (status < 1 || status > 3) continue;
+    int64_t epoch = llround((a["fire_time"] | 0.0) / 1000.0);
+    if (status != 2 && epoch < now - 15 * 60) continue;  // long past, not ringing
+    if (best.set && epoch >= best.epoch) continue;
+    best.set = true;
+    best.epoch = epoch;
+    best.ringing = status == 2;
+    strlcpy(best.label, a["label"] | "", sizeof best.label);
+  }
+  return code;
+}
+
+const char* tokenFor(const char* name) {
+  for (int k = 0; k < gNestCount; k++) {
+    if (strcasecmp(gNest[k].name, name) == 0) return gNest[k].token;
+  }
+  return nullptr;
+}
+
+void discoverSpeakers() {
+  gSpeakerCount = 0;
+  gSpeakersAtMs = millis() | 1;
+  if (!MDNS.begin("daydial")) {
+    log_w("mDNS: could not start");
+    return;
+  }
+  int n = MDNS.queryService("googlecast", "tcp");
+  for (int i = 0; i < n; i++) {
+    String fn = MDNS.txt(i, "fn");  // the name from the Google Home app
+    bool known = tokenFor(fn.c_str()) != nullptr;
+    // Speaker groups share their leader's IP; skip addresses we already have.
+    IPAddress ip = MDNS.address(i);
+    bool dup = false;
+    for (int k = 0; k < gSpeakerCount; k++) dup |= gSpeakers[k].ip == ip;
+    log_i("mDNS: '%s' at %s%s", fn.c_str(), ip.toString().c_str(), known ? "" : " (no token)");
+    if (!known || dup || gSpeakerCount >= kMaxNest) continue;
+    gSpeakers[gSpeakerCount].ip = ip;
+    strlcpy(gSpeakers[gSpeakerCount].name, fn.c_str(), sizeof gSpeakers[0].name);
+    gSpeakerCount++;
+  }
+  MDNS.end();
+}
+
+void fetchAlarmDirect() {
+  if (gNestCount == 0) {
+    ALARM_ERROR("Nest: no token in the feed yet");
+    return;
+  }
   time_t now = time(nullptr);
-  mutate([&](Snapshot& s) {
-    s.alarm = a;
-    s.status.lastAlarmOk = now;
-    s.status.alarmError[0] = 0;
-  });
-  saveAlarm(a);
-  log_i("Alarm: %s", a.set ? String((long)a.epoch).c_str() : "none");
+  AlarmData best;
+  best.known = true;
+  bool answered = false, rejected = false;
+
+  IPAddress manual;
+  bool fixedIp = gSettings.alarmUrl.length() && manual.fromString(gSettings.alarmUrl);
+  if (fixedIp) {
+    // Fixed IP: we don't know which name it has, so try each token.
+    for (int k = 0; k < gNestCount && !answered; k++) {
+      int code = readSpeaker(manual, gNest[k].token, best, now);
+      if (code == 401) {
+        rejected = true;
+      } else if (code == 200 || code == 404) {
+        answered = true;
+      } else {
+        break;  // not reachable: the other tokens won't help
+      }
+    }
+  } else {
+    bool fresh = false;
+    if (gSpeakerCount == 0 || gSpeakersAtMs == 0 || millis() - gSpeakersAtMs > kRediscoverMs) {
+      discoverSpeakers();
+      fresh = true;
+    }
+    for (int round = 0; round < 2 && !answered; round++) {
+      for (int i = 0; i < gSpeakerCount; i++) {
+        const char* token = tokenFor(gSpeakers[i].name);
+        if (!token) continue;
+        int code = readSpeaker(gSpeakers[i].ip, token, best, now);
+        if (code == 200 || code == 404) answered = true;
+        if (code == 401) rejected = true;
+        if (code < 0 || code >= 500) log_w("Nest: %s did not answer (%d)", gSpeakers[i].name, code);
+      }
+      if (answered || fresh) break;
+      discoverSpeakers();  // its IP may have changed
+      fresh = true;
+    }
+  }
+
+  if (!answered) {
+    if (rejected) {
+      ALARM_ERROR("Nest: token rejected");
+    } else if (fixedIp || gSpeakerCount) {
+      ALARM_ERROR("Nest: speaker not answering");
+    } else {
+      ALARM_ERROR("Nest: speaker not found");
+    }
+    return;
+  }
+  setAlarm(best);
+}
+
+void fetchAlarm() {
+  if (gSettings.alarmUrl.startsWith("http")) {
+    fetchAlarmBridge();
+  } else {
+    fetchAlarmDirect();
+  }
 }
 
 // ---- the task -------------------------------------------------------------
@@ -257,7 +436,7 @@ bool runSync() {
     } else {
       CAL_ERROR("Clock not set (NTP)");
     }
-    if (gSettings.alarmUrl.length()) fetchAlarm();
+    fetchAlarm();
   }
   wifiDown();
   mutate([](Snapshot& s) { s.status.syncing = false; });
@@ -304,7 +483,7 @@ void init() {
 
 void start(const Settings& s) {
   gSettings = s;
-  mutate([&](Snapshot& snap) { snap.status.alarmConfigured = s.alarmUrl.length() > 0; });
+  mutate([&](Snapshot& snap) { snap.status.alarmConfigured = true; });
   WiFi.mode(WIFI_OFF);
   xTaskCreatePinnedToCore(taskMain, "sync", 16384, nullptr, 1, &gTask, 0);
 }

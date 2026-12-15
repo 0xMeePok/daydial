@@ -98,7 +98,7 @@ All tuning values are in `firmware/src/config.h`.
 2. Clock (12 h with AM/PM, or 24 h)
 3. Alarm row: bell, alarm time, and "in 7h 05m". Shows the weekday if the
    alarm is more than a day away, "No alarm" when none is set, and "--:--"
-   when the bridge hasn't answered yet. While the alarm rings, ALARM blinks.
+   before the speaker has answered once. While the alarm rings, ALARM blinks.
 4. Up to 4 agenda rows: the event happening now (bold), then all-day events,
    then upcoming ones. Extra events show as "+N more".
 5. Outer ring: a 24-hour dial. It shows elapsed time, the day's events as
@@ -116,13 +116,14 @@ renders `docs/ui-preview.png`, so the layout can be checked without hardware.
 ## How the data gets to the display
 
 ```
-Google Calendar ──► Apps Script web app (HTTPS, your Google account)
-                         │  JSON: today's events + your UTC offset
+Google Calendar ──► Apps Script web app (your Google account) ◄── GitHub Action
+                         │  JSON: today's events,        (every 6 h: speaker
+                         │  UTC offset, speaker tokens    tokens from Google)
                          ▼
                   ESP32 (every 5 min, and just after midnight)
-                         ▲
-                         │  JSON: next alarm (plain HTTP on your LAN)
-Nest Mini ──local API──► alarm bridge (Python, a computer on your Wi-Fi)
+                         │  HTTPS on your Wi-Fi, with the speaker's token
+                         ▼
+                     Nest Mini (local API: its alarms)
 ```
 
 ### Calendar feed (`apps-script/Code.gs`)
@@ -148,33 +149,38 @@ the secret key can read that day's events, nothing else.
 - `offset` gives the display its local time, so the time zone never has to be
   set on the ESP32. The last value is saved in flash.
 
-### Alarm bridge (`bridge/nest_alarm_bridge.py`)
+### Nest alarm (`cloud/`, `.github/workflows/nest-token.yml`)
 
-Google has no public API for Nest/Home alarms. The speakers do answer a local,
-unofficial API: `GET https://<speaker>:8443/setup/assistant/alarms`, with a
-`cast-local-authorization-token` header. This is the API the Home Assistant
-"Google Home" integration uses. The bridge:
+Google has no public API for Nest/Home alarms. The speakers answer a local,
+unofficial API on your network: `GET https://<speaker>:8443/setup/assistant/alarms`
+with a `cast-local-authorization-token` header (the API the Home Assistant
+"Google Home" integration uses). The token changes about once a day and can
+only be had from Google's cloud, using a master token for your account.
 
-1. Uses a Google master token (created once with the `token` command) and the
-   `glocaltokens` library to find your speakers and get their local tokens.
-   Local tokens last about a day; the bridge renews them every 6 hours and
-   whenever a speaker answers 401.
-2. Polls the speaker every 60 seconds.
-3. Serves the next active alarm (set, ringing or snoozed) to the display:
+1. Every 6 hours a GitHub Action (`cloud/push_nest_token.py`) uses the master
+   token, stored as an encrypted repo secret, and the `glocaltokens` library
+   to get each speaker's local token. It POSTs the names and tokens to the
+   calendar web app, which keeps them in its script properties.
+2. The calendar feed returns them as `nest.devices` for 36 hours after the
+   last update.
+3. The display finds speakers on the Wi-Fi by mDNS (`_googlecast._tcp`,
+   matched by the `fn` name), or uses a fixed IP from settings. It asks each
+   one for its alarms over HTTPS. The speaker's certificate is self-signed,
+   so it isn't verified; the request never leaves your network.
+4. It shows the earliest alarm that is set, ringing or snoozed. If the speaker
+   can't be reached, the last alarm stays on screen.
 
-`GET http://<bridge>:8787/alarm[?key=<BRIDGE_KEY>]`
+A local token is useless outside your home network. The master token is the
+sensitive one, and it only lives in GitHub's encrypted secrets.
 
-```json
-{ "ok": true, "updated": 1765800000, "device": "Bedroom speaker",
-  "next": { "epoch": 1765782000, "status": "set", "label": "" } }
-```
-
-`next` is `null` when no alarm is set. If the bridge is down, the display keeps
-showing the last alarm it got.
+**Alternative:** `bridge/nest_alarm_bridge.py` does steps 1–4 from a computer
+on your network and serves `{"ok", "next": {epoch, status, label}}` at
+`http://<computer>:8787/alarm`. The display uses it when the Nest speaker
+setting is an `http://` URL.
 
 **About Gemini.** Gemini (on any Google plan) can set and read alarms by
 voice, but it has no API that a device like the ESP32 can call.
-It can't replace the bridge. Nest speakers that move to "Gemini for Home"
+It can't replace the speaker's local API. Nest speakers that move to "Gemini for Home"
 still answer the local API.
 
 ## Firmware structure (`firmware/src`)
@@ -212,8 +218,8 @@ Wi-Fi is on. Any USB port or phone charger is enough.
 ## Known limits
 
 - **Software dimming only**, because the module has no BLK pin (see Brightness).
-- **Alarm needs an always-on computer** on the same network to run the bridge.
-  The speaker's API is unofficial, so a Google update could break it.
+- **Nest alarm uses unofficial APIs** (Google's token service and the
+  speaker's local API), so a Google update could break it.
 - **ASCII titles**: accents are removed (é becomes e). Other scripts and emoji
   are dropped, and a title with nothing left shows as "(event)".
 - **2.4 GHz Wi-Fi only** (an ESP32 limit).

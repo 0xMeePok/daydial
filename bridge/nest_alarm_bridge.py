@@ -13,7 +13,7 @@ serves it to the ESP32 as a tiny JSON reply:
     "next" is null when no alarm is set.
 
 Commands:
-    python3 nest_alarm_bridge.py token          one-time: get a master token (writes .env)
+    python3 nest_alarm_bridge.py token          one-time: get a master token (to GitHub secrets and/or .env)
     python3 nest_alarm_bridge.py devices        list the Google speakers found
     python3 nest_alarm_bridge.py alarms         print every speaker's alarms once
     python3 nest_alarm_bridge.py serve          run the bridge for the display
@@ -29,7 +29,9 @@ import argparse
 import getpass
 import json
 import os
+import shutil
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -374,11 +376,39 @@ def cmd_token(cfg: Config) -> None:
     if not master or not master.startswith("aas_et/"):
         sys.exit("Google did not return a master token. Get a fresh cookie and try again.")
     print("\nGot a master token. It gives full access to your Google account: keep it private.")
-    if input(f"Save it to {ENV_FILE}? [Y/n] ").strip().lower() in ("", "y", "yes"):
+    saved = False
+    repo = _github_repo()
+    if repo and _yes(f"Store it as an encrypted GitHub Actions secret in {repo}, so the display "
+                     f"gets alarms without this computer? [Y/n] "):
+        for name, value in (("GOOGLE_USERNAME", username), ("GOOGLE_MASTER_TOKEN", master)):
+            subprocess.run(["gh", "secret", "set", name, "--repo", repo], input=value, text=True,
+                           check=True, stdout=subprocess.DEVNULL)
+        print(f"Stored in {repo}. Next: gh workflow run nest-token.yml --repo {repo}")
+        saved = True
+    if _yes(f"Save it to {ENV_FILE} too (needed only to run the bridge on this computer)? "
+            f"[{'y/N' if saved else 'Y/n'}] ", default=not saved):
         _write_env({"GOOGLE_USERNAME": username, "GOOGLE_MASTER_TOKEN": master})
         print("Saved (file permissions set to owner-only). Next: python3 nest_alarm_bridge.py devices")
-    else:
+        saved = True
+    if not saved:
         print("Not saved. Put this in GOOGLE_MASTER_TOKEN yourself:\n" + master)
+
+
+def _yes(prompt: str, default: bool = True) -> bool:
+    answer = input(prompt).strip().lower()
+    return default if not answer else answer in ("y", "yes")
+
+
+def _github_repo() -> str:
+    """owner/name of this checkout's GitHub repo, if the gh CLI is set up."""
+    if not shutil.which("gh"):
+        return ""
+    try:
+        out = subprocess.run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
+                             cwd=HERE, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
 
 
 def _write_env(values: dict) -> None:
