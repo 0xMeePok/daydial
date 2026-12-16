@@ -179,6 +179,22 @@ void parseDay(JsonArrayConst events, const char* date, DayData& d) {
   d.valid = true;
 }
 
+void parseMarkets(JsonObjectConst m, Markets& out) {
+  out = Markets();
+  if (m.isNull()) return;
+  out.fetched = m["t"] | 0LL;
+  for (JsonObjectConst q : m["q"].as<JsonArrayConst>()) {
+    const char* sym = q["s"] | "";
+    if (out.count >= kMaxQuotes || !*sym || !q["p"].is<double>()) continue;
+    Quote& dst = out.quotes[out.count++];
+    strlcpy(dst.symbol, sym, sizeof dst.symbol);
+    dst.price = q["p"].as<double>();
+    dst.hasChange = q["c"].is<float>();
+    dst.change = dst.hasChange ? q["c"].as<float>() : 0;
+  }
+  out.valid = out.count > 0;
+}
+
 // Arduino's Stream::timedRead() polls read() in a tight loop until its timeout.
 // When a TLS connection drops mid-body (mbedTLS -76), HTTPClient::getString()
 // sits in that loop and IDLE0 starves until the task watchdog reboots the
@@ -237,6 +253,8 @@ bool fetchCalendar() {
   gScratchTomorrow = DayData();
   if (!tomorrow.isNull()) parseDay(tomorrow["events"], tomorrow["date"] | "", gScratchTomorrow);
   int32_t offset = doc["offset"] | 0;
+  Markets markets;
+  parseMarkets(doc["markets"], markets);
 
   gNestCount = 0;
   JsonArray nest = doc["nest"]["devices"];
@@ -255,13 +273,14 @@ bool fetchCalendar() {
   mutate([&](Snapshot& s) {
     s.day = d;
     s.tomorrow = gScratchTomorrow;
+    s.markets = markets;
     s.utcOffsetMin = offset;
     s.status.lastCalOk = now;
     s.status.calError[0] = 0;
   });
   saveOffset(offset);
-  log_i("Calendar: %u events for %s, %u tomorrow (UTC%+d min), Nest tokens: %d", d.count, d.date,
-        gScratchTomorrow.count, (int)offset, gNestCount);
+  log_i("Calendar: %u events for %s, %u tomorrow (UTC%+d min), Nest tokens: %d, prices: %u",
+        d.count, d.date, gScratchTomorrow.count, (int)offset, gNestCount, markets.count);
   return true;
 }
 

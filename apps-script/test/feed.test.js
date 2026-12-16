@@ -56,6 +56,11 @@ function load(tz, events, secret = 'test-secret-123456') {
       createTextOutput: (text) => ({ setMimeType: () => ({ text }) }),
     },
     Logger: { log: () => {} },
+    console: { warn: (m) => fake.warnings.push(m), log: () => {} },
+    CacheService: { getScriptCache: () => ({
+      get: (k) => (k in fake.cache ? fake.cache[k] : null),
+      put: (k, v, s) => { fake.cache[k] = v; fake.cacheTtl = s; },
+    }) },
     PropertiesService: { getScriptProperties: () => props },
     UrlFetchApp: { fetch: (url, opts) => fake.fetch(url, opts) },
     ScriptApp: {
@@ -63,12 +68,14 @@ function load(tz, events, secret = 'test-secret-123456') {
       newTrigger: (name) => ({ timeBased: () => ({ everyHours: (h) => ({ create: () => fake.triggers.push(name + '/' + h) }) }) }),
     },
   };
-  const fake = { triggers: [], requests: [], fetch: () => { throw new Error('no network in tests'); } };
+  const fake = { triggers: [], requests: [], warnings: [], cache: {},
+                 fetch: () => { throw new Error('no network in tests'); } };
   ctx.fake = fake;
   vm.createContext(ctx);
   let src = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
   src = src.replace("const SECRET_KEY = 'CHANGE-ME';", `const SECRET_KEY = '${secret}';`);
-  vm.runInContext(src + '\nthis.buildDay_ = buildDay_; this.doGet = doGet; this.localMidnight_ = localMidnight_; this.doPost = doPost; this.nestTokens_ = nestTokens_; this.refreshNest = refreshNest; this.pbFields_ = pbFields_;', ctx);
+  src += '\n' + fs.readFileSync(path.join(__dirname, '..', 'Markets.gs'), 'utf8');
+  vm.runInContext(src + '\nthis.marketPrices_ = marketPrices_; this.buildDay_ = buildDay_; this.doGet = doGet; this.localMidnight_ = localMidnight_; this.doPost = doPost; this.nestTokens_ = nestTokens_; this.refreshNest = refreshNest; this.pbFields_ = pbFields_;', ctx);
   return ctx;
 }
 
@@ -152,6 +159,7 @@ function load(tz, events, secret = 'test-secret-123456') {
   const google = { google: { username: 'me@example.com', master_token: 'aas_et/secret' } };
   let authReply = 'SID=x\nAuth=ya29.access\nExpiry=1\n';
   ctx.fake.fetch = (url, opts) => {
+    if (/coinbase|yahoo/.test(url)) throw new Error('offline');  // prices: block 4
     ctx.fake.requests.push({ url, opts });
     if (url === 'https://android.clients.google.com/auth') {
       return { getContentText: () => authReply, getResponseCode: () => (authReply.includes('Auth=') ? 200 : 403) };
@@ -195,6 +203,48 @@ function load(tz, events, secret = 'test-secret-123456') {
   // 37 hours later the tokens have expired, so they are not sent.
   const later = new Date(Date.now() + 37 * 3600 * 1000);
   assert.strictEqual(ctx.nestTokens_(later), null);
+}
+
+// 4. Market prices: both sources, one failing, cache, and the feed field.
+{
+  const ctx = load('Asia/Singapore', []);
+  const reply = (code, body) => ({ getResponseCode: () => code, getContentText: () => JSON.stringify(body) });
+  const coinbase = { 'BTC-USD': { last: '97532.4', open: '98720.0' }, 'ETH-USD': { last: '3412.05', open: '3341.6' } };
+  const crypto = (url) => reply(200, coinbase[/products\/([A-Z-]+)\/stats/.exec(url)[1]]);
+  const yahoo = { chart: { result: [{ meta: { regularMarketPrice: 71.24, chartPreviousClose: 70.0 } }] } };
+  let calls = 0;
+  ctx.fake.fetch = (url) => {
+    calls++;
+    if (url.includes('coinbase')) return crypto(url);
+    if (url.includes('yahoo')) return reply(200, yahoo);
+    throw new Error('unexpected ' + url);
+  };
+  const m = ctx.marketPrices_();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(m.q)), [
+    { s: 'BTC', p: 97532.4, c: -1.2 },
+    { s: 'ETH', p: 3412.05, c: 2.1 },
+    { s: 'WTI', p: 71.24, c: 1.8 },
+  ]);
+  assert.strictEqual(calls, 3);
+  assert.strictEqual(ctx.fake.cacheTtl, 60);
+  ctx.marketPrices_();
+  assert.strictEqual(calls, 3, 'second call comes from the cache');
+
+  // The feed carries it.
+  const feed = JSON.parse(ctx.doGet({ parameter: { key: 'test-secret-123456' } }).text);
+  assert.strictEqual(feed.markets.q.length, 3);
+
+  // Yahoo down: crypto still shows. Everything down: no field at all.
+  ctx.fake.cache = {};
+  ctx.fake.fetch = (url) => (url.includes('coinbase') ? crypto(url) : reply(429, {}));
+  assert.deepStrictEqual(Array.from(ctx.marketPrices_().q, (q) => q.s), ['BTC', 'ETH']);
+  assert.match(ctx.fake.warnings.pop(), /WTI price: Error: HTTP 429/);
+  ctx.fake.cache = {};
+  ctx.fake.fetch = () => { throw new Error('offline'); };
+  assert.strictEqual(ctx.marketPrices_(), null);
+  const bare = JSON.parse(ctx.doGet({ parameter: { key: 'test-secret-123456' } }).text);
+  assert.strictEqual(bare.ok, true);
+  assert.strictEqual(bare.markets, undefined);
 }
 
 console.log('apps-script feed tests passed');

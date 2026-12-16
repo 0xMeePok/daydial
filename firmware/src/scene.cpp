@@ -15,17 +15,14 @@ using lgfx::textdatum_t;
 
 constexpr int CX = 120;
 constexpr int CY = 120;
-constexpr int kTextR = 108;  // keep text inside this radius (ring starts at 110)
+constexpr int kTextR = 108;  // keep text inside this radius
 constexpr time_t kMinValidTime = 1700000000;
-constexpr float kRad = 3.14159265f / 180.0f;
 
 // Colours are 0xRRGGBB. They must stay uint32_t: LovyanGFX reads a plain
 // int as RGB565.
 constexpr uint32_t kBlack = 0x000000;
 constexpr uint32_t kWhite = 0xFFFFFF;
 constexpr uint32_t kTrack = 0x1C1C1C;
-constexpr uint32_t kElapsed = 0x3C3C3C;
-constexpr uint32_t kTick = 0x8A8A8A;
 constexpr uint32_t kSub = 0x9E9E9E;
 constexpr uint32_t kAllDay = 0xD0D0D0;
 constexpr uint32_t kDim = 0x5E5E5E;
@@ -33,11 +30,19 @@ constexpr uint32_t kRule = 0x2A2A2A;
 constexpr uint32_t kAmber = 0xFFB300;
 constexpr uint32_t kRed = 0xEF5350;
 constexpr uint32_t kBlue = 0x42A5F5;
+constexpr uint32_t kGreen = 0x4CAF50;
 
 const IFont* const kFont9 = &lgfx::fonts::FreeSans9pt7b;
 const IFont* const kFont9B = &lgfx::fonts::FreeSansBold9pt7b;
+const IFont* const kFont12 = &lgfx::fonts::FreeSans12pt7b;
 const IFont* const kFont12B = &lgfx::fonts::FreeSansBold12pt7b;
-const IFont* const kFontClock = &lgfx::fonts::FreeSansBold24pt7b;
+// Agenda rows: 12 pt, a third larger than the 9 pt used elsewhere, so they
+// read from about a metre away.
+const IFont* const kFontRow = kFont12;
+const IFont* const kFontRowB = kFont12B;
+constexpr float kDateScale = 1.1f;   // the date, 10% over 9 pt
+constexpr float kTitleScale = 0.9f;  // event names, 10% under the 12 pt times
+constexpr int kRowHalfH = 11;
 
 const char* const kWeekdays[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
 const char* const kWeekdaysShort[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
@@ -70,20 +75,31 @@ struct Painter {
   void line(float x0, float y0, float x1, float y1, uint32_t c) {
     g.drawLine(lroundf(x0), lroundf(y0) - oy, lroundf(x1), lroundf(y1) - oy, c);
   }
+  void triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint32_t c) {
+    int top = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
+    int bottom = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
+    if (visible(top, bottom)) g.fillTriangle(x0, y0 - oy, x1, y1 - oy, x2, y2 - oy, c);
+  }
   // Dial arc between two dial angles in degrees (0 = top, clockwise).
   void ring(int r0, int r1, float d0, float d1, uint32_t c) {
     g.fillArc(CX, CY - oy, r0, r1, d0 - 90.0f, d1 - 90.0f, c);
   }
+  // Text scale for width() and text(): the fonts come in 9 and 12 pt only,
+  // so in-between sizes are those fonts scaled.
+  float scale = 1.0f;
+
   int width(const char* s, const IFont* f) {
     g.setFont(f);
+    g.setTextSize(scale);
     return g.textWidth(s);
   }
   void text(const char* s, int x, int y, const IFont* f, uint32_t c,
             textdatum_t d = textdatum_t::middle_center) {
     if (!visible(y - 24, y + 24)) return;
     g.setFont(f);
-    g.setTextColor(c);
+    g.setTextSize(scale);
     g.setTextDatum(d);
+    g.setTextColor(c);
     g.drawString(s, x, y - oy);
   }
 };
@@ -154,69 +170,11 @@ void bell(Painter& p, int x, int y, uint32_t c) {
   p.circle(x, y + 7, 2, c);
 }
 
-// ---- 24-hour ring: day progress, events, alarm, now ------------------------
+// ---- text -----------------------------------------------------------------
 
-void drawRing(Painter& p, const SceneInput& in, const Local& now, bool clockOk) {
-  const Snapshot& s = *in.snap;
-  p.ring(116, 112, 0, 360, kTrack);
-  float nowMin = clockOk ? now.hour * 60 + now.min + now.sec / 60.0f : 0;
-  if (nowMin >= 2) p.ring(116, 112, 0, nowMin / 4.0f, kElapsed);  // 4 min per degree
-  for (int h = 0; h < 24; h += 6) p.ring(118, 110, h * 15 - 0.8f, h * 15 + 0.8f, kTick);
-  if (!clockOk) return;
-
-  if (s.day.valid) {
-    for (int i = 0; i < s.day.count; ++i) {
-      const CalEvent& ev = s.day.events[i];
-      if (ev.allDay) continue;
-      float m0 = (ev.start - now.midnightUtc) / 60.0f;
-      float m1 = (ev.end - now.midnightUtc) / 60.0f;
-      if (m0 < 0) m0 = 0;
-      if (m1 > 1440) m1 = 1440;
-      if (m1 <= m0) continue;
-      if (m1 - m0 < 8) m1 = m0 + 8;  // keep short events visible
-      uint32_t c = ev.end <= in.now ? mix(ev.rgb, kBlack, 0.6f) : ev.rgb;
-      p.ring(118, 110, m0 / 4.0f, m1 / 4.0f, c);
-    }
-  }
-
-  const AlarmData& al = s.alarm;
-  if (al.known && al.set && al.epoch >= in.now && al.epoch < in.now + 86400) {
-    Local a = toLocal((time_t)al.epoch, s.utcOffsetMin);
-    float ang = ((a.hour * 60 + a.min) / 4.0f - 90) * kRad;
-    float x = CX + cosf(ang) * 114, y = CY + sinf(ang) * 114;
-    p.circle(x, y, 6, kBlack);
-    p.circle(x, y, 4, kAmber);
-  }
-
-  float ang = (nowMin / 4.0f - 90) * kRad;
-  float x = CX + cosf(ang) * 114, y = CY + sinf(ang) * 114;
-  p.circle(x, y, 6, kBlack);
-  p.circle(x, y, 4, kWhite);
-}
-
-// ---- centre ---------------------------------------------------------------
-
-void drawClock(Painter& p, const SceneInput& in, const Local& now, bool clockOk) {
-  constexpr int y = 73;
-  if (!clockOk) {
-    p.text("-- --", CX, y, kFontClock, kDim);
-    return;
-  }
-  char hm[8];
-  formatHM(now.hour, now.min, in.clock24h, false, hm, sizeof hm);
-  if (in.clock24h) {
-    p.text(hm, CX, y, kFontClock, kWhite);
-    return;
-  }
-  const char* suffix = now.hour < 12 ? "AM" : "PM";
-  int w = p.width(hm, kFontClock), ws = p.width(suffix, kFont9B);
-  int x = CX - (w + 4 + ws) / 2;
-  p.text(hm, x, y, kFontClock, kWhite, textdatum_t::middle_left);
-  p.text(suffix, x + w + 4, y + 9, kFont9B, kSub, textdatum_t::middle_left);
-}
-
+// The alarm sits at the bottom of the circle, where the line is short.
 void drawAlarm(Painter& p, const SceneInput& in, const Local& now, bool clockOk) {
-  constexpr int y = 105;
+  constexpr int y = 196;
   const Snapshot& s = *in.snap;
   const AlarmData& al = s.alarm;
 
@@ -230,16 +188,15 @@ void drawAlarm(Painter& p, const SceneInput& in, const Local& now, bool clockOk)
     Local a = toLocal((time_t)al.epoch, s.utcOffsetMin);
     formatHM(a.hour, a.min, in.clock24h, !in.clock24h, main, sizeof main);
     if (al.ringing || (al.epoch <= in.now && al.epoch > in.now - 60)) {
-      strlcpy(extra, "ALARM", sizeof extra);
+      strlcpy(extra, "now", sizeof extra);
       iconColor = mainColor = in.blinkOn ? kAmber : mix(kAmber, kBlack, 0.6f);
     } else {
       iconColor = mainColor = kAmber;
       int64_t secs = al.epoch - in.now;
       if (secs < 3600) {
         snprintf(extra, sizeof extra, "in %dm", (int)((secs + 59) / 60));
-      } else if (secs < 86400) {
-        int mins = (int)((secs + 59) / 60);
-        snprintf(extra, sizeof extra, "in %dh %02dm", mins / 60, mins % 60);
+      } else if (secs < 86400) {  // whole hours: the bottom line is short
+        snprintf(extra, sizeof extra, "in %dh", (int)((secs + 1800) / 3600));
       } else {
         strlcpy(extra, kWeekdaysShort[a.wday], sizeof extra);
       }
@@ -253,6 +210,10 @@ void drawAlarm(Painter& p, const SceneInput& in, const Local& now, bool clockOk)
   int wMain = p.width(main, mainFont);
   int wExtra = extra[0] ? p.width(extra, kFont9) : 0;
   int total = 15 + 7 + wMain + (wExtra ? 8 + wExtra : 0);
+  if (wExtra && total > chord(y, 8) - 4) {  // too wide: keep the time, drop "in ..."
+    total -= 8 + wExtra;
+    wExtra = 0;
+  }
   int x = CX - total / 2;
   bell(p, x + 7, y - 1, iconColor);
   x += 15 + 7;
@@ -269,48 +230,51 @@ void drawEventRow(Painter& p, int y, const Row& r, const SceneInput& in) {
   const CalEvent& ev = *r.ev;
   char timeBuf[12] = "";
   uint32_t timeColor = kSub, titleColor = kWhite;
-  const IFont* timeFont = kFont9;
-  const IFont* titleFont = kFont9;
+  const IFont* timeFont = kFontRow;
+  const IFont* titleFont = kFontRow;
   if (ev.allDay) {
     titleColor = kAllDay;
   } else if (r.current) {
     strlcpy(timeBuf, "now", sizeof timeBuf);
-    timeColor = mix(ev.rgb, kWhite, 0.35f);
-    timeFont = kFont9B;
-    titleFont = kFont9B;
+    timeColor = kWhite;
+    timeFont = kFontRowB;
+    titleFont = kFontRowB;
   } else {
     Local t = toLocal((time_t)ev.start, in.snap->utcOffsetMin);
     formatHM(t.hour, t.min, in.clock24h, !in.clock24h, timeBuf, sizeof timeBuf);
   }
 
-  constexpr int kDot = 8, kGap = 6;
-  int maxW = chord(y, 8) - 8;
+  constexpr int kGap = 7;
+  int maxW = chord(y, kRowHalfH) - 8;
   int wTime = timeBuf[0] ? p.width(timeBuf, timeFont) : 0;
-  int avail = maxW - kDot - kGap - (wTime ? wTime + kGap : 0);
-  if (wTime && avail < 56) {  // narrow bottom row: the title matters more
+  int avail = maxW - (wTime ? wTime + kGap : 0);
+  if (wTime && avail < 66) {  // narrow row: the title matters more
     wTime = 0;
-    avail = maxW - kDot - kGap;
+    avail = maxW;
   }
   char title[64];
+  p.scale = kTitleScale;
   fit(p, titleFont, ev.title[0] ? ev.title : "(no title)", avail, title, sizeof title);
-  int total = kDot + kGap + (wTime ? wTime + kGap : 0) + p.width(title, titleFont);
+  int wTitle = p.width(title, titleFont);
+  p.scale = 1.0f;
+  int total = (wTime ? wTime + kGap : 0) + wTitle;
   int x = CX - total / 2;
-  p.circle(x + kDot / 2, y, 4, ev.rgb);
-  x += kDot + kGap;
   if (wTime) {
     p.text(timeBuf, x, y, timeFont, timeColor, textdatum_t::middle_left);
     x += wTime + kGap;
   }
+  p.scale = kTitleScale;
   p.text(title, x, y, titleFont, titleColor, textdatum_t::middle_left);
+  p.scale = 1.0f;
 }
 
-constexpr int kRowY[4] = {139, 160, 181, 202};
+constexpr int kRowY[4] = {91, 118, 145, 172};
 constexpr int kRows = 4;
 
 void drawNote(Painter& p, int y, const char* msg, uint32_t c) {
   char buf[64];
-  fit(p, kFont9, msg, chord(y, 8) - 8, buf, sizeof buf);
-  p.text(buf, CX, y, kFont9, c);
+  fit(p, kFontRow, msg, chord(y, kRowHalfH) - 8, buf, sizeof buf);
+  p.text(buf, CX, y, kFontRow, c);
 }
 
 // Word-wraps msg over the rows starting at `row`; the last row gets "..".
@@ -318,7 +282,7 @@ void drawWrapped(Painter& p, int row, const char* msg, uint32_t c) {
   const char* rest = msg;
   while (*rest && row < kRows) {
     while (*rest == ' ') ++rest;
-    int maxW = chord(kRowY[row], 8) - 8;
+    int maxW = chord(kRowY[row], kRowHalfH) - 8;
     char line[64] = "";
     size_t take = 0;  // bytes of rest that fit on this line
     for (size_t i = 0;; ++i) {
@@ -327,7 +291,7 @@ void drawWrapped(Painter& p, int row, const char* msg, uint32_t c) {
         size_t n = i < sizeof tmp - 1 ? i : sizeof tmp - 1;
         memcpy(tmp, rest, n);
         tmp[n] = 0;
-        if (p.width(tmp, kFont9) > maxW) break;
+        if (p.width(tmp, kFontRow) > maxW) break;
         take = i;
         strlcpy(line, tmp, sizeof line);
         if (rest[i] == 0) break;
@@ -337,7 +301,7 @@ void drawWrapped(Painter& p, int row, const char* msg, uint32_t c) {
       drawNote(p, kRowY[row], rest, c);
       return;
     }
-    p.text(line, CX, kRowY[row], kFont9, c);
+    p.text(line, CX, kRowY[row], kFontRow, c);
     rest += take;
     ++row;
   }
@@ -349,7 +313,7 @@ void drawAgenda(Painter& p, const SceneInput& in, const Local& now, bool clockOk
 
   if (!s.day.valid) {
     if (st.wifiFailed) {
-      drawNote(p, kRowY[0], "Wi-Fi not connected", kRed);
+      drawNote(p, kRowY[0], "Wi-Fi offline", kRed);
       drawNote(p, kRowY[1], "retrying in a minute", kSub);
     } else if (st.calError[0]) {
       const char* detail = st.calError;
@@ -401,29 +365,116 @@ void drawAgenda(Painter& p, const SceneInput& in, const Local& now, bool clockOk
   }
 }
 
-// Agenda page: -1 = today only (no tomorrow data yet), 0 = today, 1 = tomorrow.
-int agendaPage(const SceneInput& in, const Local& now, bool clockOk) {
+// Pages that take turns under the alarm, kAgendaPageS seconds each.
+enum Page { kTodayOnly = -1, kToday = 0, kTomorrow = 1, kMarkets = 2 };
+
+Page agendaPage(const SceneInput& in, const Local& now, bool clockOk) {
   const Snapshot& s = *in.snap;
-  if (!clockOk || !s.day.valid || !s.tomorrow.valid) return -1;
+  if (!clockOk || !s.day.valid) return kTodayOnly;
+  Page pages[3];
+  int n = 0;
+  pages[n++] = kToday;
   char today[11];
   isoDate(now, today, sizeof today);
-  if (strcmp(s.tomorrow.date, today) <= 0) return -1;  // past midnight, before the next sync
-  return (int)((in.now / cfg::kAgendaPageS) % 2);
+  // Past midnight, before the next sync, "tomorrow" is today: skip it.
+  if (s.tomorrow.valid && strcmp(s.tomorrow.date, today) > 0) pages[n++] = kTomorrow;
+  if (s.markets.valid) pages[n++] = kMarkets;
+  if (n == 1) return kTodayOnly;
+  return pages[(in.now / cfg::kAgendaPageS) % n];
 }
 
-// The divider under the alarm; it names the page when there are two.
-void drawAgendaHeader(Painter& p, int page) {
-  constexpr int y = 122, kHalf = 60, kGap = 7;
-  if (page < 0) {
+// The divider above the agenda; it names the page when there are several.
+void drawAgendaHeader(Painter& p, Page page) {
+  constexpr int y = 63, kHalf = 60, kGap = 7;
+  if (page == kTodayOnly) {
     p.rect(CX - 48, y, 96, 1, kRule);
     return;
   }
-  const char* label = page ? "Tomorrow" : "Today";
+  if (page == kMarkets) {  // the prices speak for themselves
+    p.rect(CX - 48, y, 96, 1, kRule);
+    return;
+  }
+  const char* label = page == kTomorrow ? "Tomorrow" : "Today";
   int w = p.width(label, kFont9);
   int len = kHalf - w / 2 - kGap;
   p.rect(CX - kHalf, y, len, 1, kRule);
   p.rect(CX + w / 2 + kGap, y, len, 1, kRule);
-  p.text(label, CX, y, kFont9, page ? kAllDay : kSub);
+  p.text(label, CX, y, kFont9, page == kToday ? kSub : kAllDay);
+}
+
+// "$97,532" from 1000 up, "$71.24" below.
+void formatPrice(double v, char* out, size_t n) {
+  if (v < 1000) {
+    snprintf(out, n, "$%.2f", v);
+    return;
+  }
+  char digits[16];
+  snprintf(digits, sizeof digits, "%lld", (long long)llround(v));
+  size_t len = strlen(digits), j = 0;
+  char buf[24];
+  buf[j++] = '$';
+  for (size_t i = 0; i < len && j < sizeof buf - 2; ++i) {
+    buf[j++] = digits[i];
+    size_t left = len - 1 - i;
+    if (left > 0 && left % 3 == 0) buf[j++] = ',';
+  }
+  buf[j] = 0;
+  strlcpy(out, buf, n);
+}
+
+// One row per quote in three columns that line up: symbol, price (right
+// aligned), and a green up or red down arrow with the 24-hour change.
+void drawMarkets(Painter& p, const SceneInput& in) {
+  const Markets& m = in.snap->markets;
+  int n = m.count < kRows ? m.count : kRows;
+  char price[kMaxQuotes][16], change[kMaxQuotes][12];
+  int wSym = 0, wPrice = 0, wChange = 0, maxW = 240;
+  for (int i = 0; i < n; ++i) {
+    const Quote& q = m.quotes[i];
+    formatPrice(q.price, price[i], sizeof price[i]);
+    change[i][0] = 0;
+    if (q.hasChange) snprintf(change[i], sizeof change[i], "%.1f%%", fabsf(q.change));
+    int ws = p.width(q.symbol, kFont9B), wp = p.width(price[i], kFontRow);
+    wSym = ws > wSym ? ws : wSym;
+    wPrice = wp > wPrice ? wp : wPrice;
+    int cw = chord(kRowY[i], kRowHalfH) - 8;
+    maxW = cw < maxW ? cw : maxW;
+  }
+  constexpr int kGap = 8, kArrow = 11, kArrowGap = 4;
+  // The change in the row font if it fits, else the small one.
+  const IFont* changeFont = kFontRow;
+  for (int pass = 0; pass < 2; ++pass) {
+    wChange = 0;
+    for (int i = 0; i < n; ++i) {
+      int w = change[i][0] ? p.width(change[i], changeFont) : 0;
+      wChange = w > wChange ? w : wChange;
+    }
+    int total = wSym + kGap + wPrice + (wChange ? kGap + kArrow + kArrowGap + wChange : 0);
+    if (total <= maxW) break;
+    changeFont = kFont9B;
+  }
+  int total = wSym + kGap + wPrice + (wChange ? kGap + kArrow + kArrowGap + wChange : 0);
+  int x = CX - total / 2;
+  for (int i = 0; i < n; ++i) {
+    const Quote& q = m.quotes[i];
+    int y = kRowY[i];
+    p.text(q.symbol, x, y, kFont9B, kSub, textdatum_t::middle_left);
+    int xp = x + wSym + kGap + wPrice;
+    p.text(price[i], xp, y, kFontRow, kWhite, textdatum_t::middle_right);
+    if (!change[i][0]) continue;
+    int xa = xp + kGap;
+    bool flat = fabsf(q.change) < 0.05f;
+    bool up = q.change > 0;
+    uint32_t c = flat ? kSub : (up ? kGreen : kRed);
+    if (flat) {
+      p.rect(xa, y - 1, kArrow, 3, c);
+    } else if (up) {
+      p.triangle(xa, y + 5, xa + kArrow - 1, y + 5, xa + kArrow / 2, y - 6, c);
+    } else {
+      p.triangle(xa, y - 5, xa + kArrow - 1, y - 5, xa + kArrow / 2, y + 6, c);
+    }
+    p.text(change[i], xa + kArrow + kArrowGap, y, changeFont, c, textdatum_t::middle_left);
+  }
 }
 
 void drawTomorrow(Painter& p, const SceneInput& in) {
@@ -461,18 +512,20 @@ void drawScene(LovyanGFX& dst, int originY, const SceneInput& in) {
   bool clockOk = in.now > kMinValidTime;
   Local now = toLocal(in.now, in.snap->utcOffsetMin);
 
-  drawRing(p, in, now, clockOk);
   if (clockOk) {
     char date[24];
     snprintf(date, sizeof date, "%s %d %s", kWeekdays[now.wday], now.mday, kMonths[now.mon]);
+    p.scale = kDateScale;
     p.text(date, CX, 39, kFont9, kSub);
+    p.scale = 1.0f;
   }
-  drawClock(p, in, now, clockOk);
   drawAlarm(p, in, now, clockOk);
-  int page = agendaPage(in, now, clockOk);
+  Page page = agendaPage(in, now, clockOk);
   drawAgendaHeader(p, page);
-  if (page == 1) {
+  if (page == kTomorrow) {
     drawTomorrow(p, in);
+  } else if (page == kMarkets) {
+    drawMarkets(p, in);
   } else {
     drawAgenda(p, in, now, clockOk);
   }

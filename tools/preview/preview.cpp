@@ -56,6 +56,17 @@ Snapshot sampleDay() {
   addEvent(s.tomorrow, 24 + 7, 30, 24 + 8, 30, 0x33B679, "Gym");
   addEvent(s.tomorrow, 24 + 10, 0, 24 + 11, 0, 0x039BE5, "Coffee with Alex");
   addEvent(s.tomorrow, 24 + 18, 45, 24 + 22, 0, 0x8E24AA, "Flight to Tokyo");
+  s.markets.valid = true;
+  s.markets.fetched = at(14, 31);
+  const struct { const char* sym; double price; float change; } quotes[] = {
+      {"BTC", 97532.4, -1.2f}, {"ETH", 3412.05, 2.1f}, {"WTI", 71.24, 0.8f}};
+  for (const auto& q : quotes) {
+    Quote& dst = s.markets.quotes[s.markets.count++];
+    strcpy(dst.symbol, q.sym);
+    dst.price = q.price;
+    dst.change = q.change;
+    dst.hasChange = true;
+  }
   s.alarm.known = true;
   s.alarm.set = true;
   s.alarm.epoch = at(24 + 7, 0);  // tomorrow 07:00
@@ -113,9 +124,12 @@ int main(int argc, char** argv) {
   std::string out = argc > 1 ? argv[1] : ".";
 
   Snapshot day = sampleDay();
-  face(out + "/01-afternoon-24h.ppm", day, at(14, 32), true);
   face(out + "/02-afternoon-12h.ppm", day, at(14, 32), false);
-  face(out + "/08-tomorrow.ppm", day, at(14, 32) + cfg::kAgendaPageS, true);  // the other page
+  // The pages take turns: today, tomorrow, markets.
+  int64_t today = at(14, 32) - at(14, 32) % (3 * cfg::kAgendaPageS);
+  face(out + "/01-afternoon-24h.ppm", day, today, true);
+  face(out + "/08-tomorrow.ppm", day, today + cfg::kAgendaPageS, true);
+  face(out + "/09-markets.ppm", day, today + 2 * cfg::kAgendaPageS, true);
 
   Snapshot evening = sampleDay();
   face(out + "/03-evening-done.ppm", evening, at(22, 10), true);

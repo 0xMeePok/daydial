@@ -10,7 +10,11 @@
  *   { ok, tz, offset (minutes from UTC), date ("YYYY-MM-DD"), now,
  *     events: [{ s, e (unix seconds), ad (all-day), t (title), c ("#rrggbb") }],
  *     tomorrow: { date, events: [same as events] },
- *     nest: { age (seconds), devices: [{ n (speaker name), t (local token) }] } }
+ *     nest: { age (seconds), devices: [{ n (speaker name), t (local token) }] },
+ *     markets: { t, q: [{ s (symbol), p (USD), c (24 h change, %) }] } }
+ *
+ * "markets" (Bitcoin, Ethereum, WTI oil) comes from Markets.gs, a second file
+ * in the same Apps Script project.
  *
  * "nest" is only there when refreshNest() fetched your speakers' local tokens
  * from Google in the last NEST_MAX_AGE_S seconds. It runs every
@@ -56,6 +60,8 @@ function doGet(e) {
     const day = buildDay_(now);
     const nest = nestTokens_(now);
     if (nest) day.nest = nest;
+    const markets = marketPrices_();  // Markets.gs
+    if (markets) day.markets = markets;
     return json_(day);
   } catch (err) {
     return json_({ ok: false, error: String(err).slice(0, 80) });

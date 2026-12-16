@@ -50,6 +50,9 @@ display. The display never gets your Google password.
 1. Go to <https://script.google.com> and click **New project**. Name it
    "DayDial".
 2. Delete the sample code and paste in all of [`apps-script/Code.gs`](../apps-script/Code.gs).
+   Then add a second file for the market prices: next to **Files** click
+   **+ → Script**, name it `Markets`, and paste in all of
+   [`apps-script/Markets.gs`](../apps-script/Markets.gs).
 3. Make a secret key. In the toolbar's function menu pick `makeKey`, click
    **Run**, and copy the long string it prints in the log. Paste it into
    `SECRET_KEY` near the top of the file, replacing `CHANGE-ME`, and save.
@@ -152,8 +155,17 @@ setup portal again and change any setting.
 
 ## Troubleshooting
 
-`pio device monitor` shows what the display is doing: each sync, the alarm
-it received, and the light sensor reading every 15 seconds.
+Serial logging is off in the normal build. To see what the display is doing
+(each sync, the alarm it received, the number of prices, and the light sensor
+reading every 15 seconds), flash the logging build and open the monitor:
+
+```bash
+cd firmware
+pio run -e esp32dev-log -t upload
+pio device monitor
+```
+
+Flash the normal build (`pio run -t upload`) again when you're done.
 
 | What you see | What to do |
 |---|---|
@@ -168,5 +180,6 @@ it received, and the light sensor reading every 15 seconds.
 | Alarm shows `--:--` | Check the serial log for a `Nest:` line. "no token in the feed yet": run `cloud` (step 4), then **setupNest** if it asks. "speaker not found": enter the speaker's IP as the Nest speaker setting. "token rejected": the script's 6-hour timer has stopped; run **setupNest** in the script |
 | `setupNest` fails with a Google login error | The master token stopped working (for example after a password change): run `token` and `cloud` again |
 | Brightness never changes | Watch the `light … mV` log line while covering the sensor. A value stuck at about 3150 mV means D4 is tied to 3.3 V: check that the 10 kΩ resistor's legs are in 25d and 29d (not 30d) and the D4 wire is in 25a. Adjust `kLdrDarkMv` and `kLdrBrightMv` to your room |
+| No prices page | Open the calendar URL: it should end with a `"markets"` section. If not, check that `Markets.gs` is in the script project and deploy a new version. The script's **Executions** page shows which price source failed |
 | Amber dot at the bottom | No good calendar sync for 30 minutes. The screen shows the last data it got |
 | Red dot at the bottom | Wi-Fi or calendar error; the message is on screen |

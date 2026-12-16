@@ -41,11 +41,12 @@ def main():
     picks = [
         ("01-afternoon-24h.ppm", "Afternoon (24 h)", False),
         ("08-tomorrow.ppm", "6 s later: tomorrow", False),
+        ("09-markets.ppm", "6 s later: markets", False),
         ("01-afternoon-24h.ppm", "Same, dim room (auto-dimmed)", True),
         ("03-evening-done.ppm", "Evening, day finished", False),
         ("04-alarm-ringing.ppm", "Alarm ringing", False),
         ("06-calendar-error.ppm", "Calendar error", False),
-        ("05-wifi-failed.ppm", "Wi-Fi failed", False),
+
         ("07-setup.ppm", "First-time setup", False),
     ]
     for f in frames:

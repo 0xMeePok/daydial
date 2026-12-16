@@ -38,10 +38,28 @@ struct SyncStatus {
   char alarmError[40] = {};
 };
 
+// Market prices from the calendar feed's "markets" field.
+constexpr int kMaxQuotes = 4;
+
+struct Quote {
+  char symbol[6] = {};   // "BTC", "ETH", "WTI"
+  double price = 0;      // USD
+  float change = 0;      // 24 h change in %
+  bool hasChange = false;
+};
+
+struct Markets {
+  bool valid = false;
+  int64_t fetched = 0;   // unix seconds, when the script got the prices
+  uint8_t count = 0;
+  Quote quotes[kMaxQuotes];
+};
+
 // Everything the UI needs, copied out of the sync task under a lock.
 struct Snapshot {
   DayData day;
   DayData tomorrow;  // invalid until a feed with "tomorrow" arrives
+  Markets markets;   // invalid until a feed with "markets" arrives
   AlarmData alarm;
   SyncStatus status;
   int32_t utcOffsetMin = 0;  // calendar time zone offset

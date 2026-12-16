@@ -97,20 +97,26 @@ All tuning values are in `firmware/src/config.h`.
 
 ## Screen
 
-240×240 round panel. From top to bottom:
+240×240 round panel, sized to read from about a metre away. From top to
+bottom:
 
-1. Date: `MON 15 DEC`
-2. Clock (12 h with AM/PM, or 24 h)
-3. Alarm row: bell, alarm time, and "in 7h 05m". Shows the weekday if the
-   alarm is more than a day away, "No alarm" when none is set, and "--:--"
-   before the speaker has answered once. While the alarm rings, ALARM blinks.
-4. Up to 4 agenda rows: the event happening now (bold), then all-day events,
-   then upcoming ones. Extra events show as "+N more".
-5. Outer ring: a 24-hour dial. It shows elapsed time, the day's events as
-   coloured arcs in their Google Calendar colours, an amber dot for the alarm
-   and a white dot for "now".
-6. Status dot at the bottom: blue = syncing, red = Wi-Fi or calendar error,
-   amber = data older than 30 minutes.
+1. Date: `MON 15 DEC`, 9 pt scaled up 10%.
+2. Page header: Today or Tomorrow (just a line on the prices page). The
+   pages take turns every 6 s.
+3. Up to 4 rows. Times are 12 pt; event names are 10% smaller so more of
+   each title fits:
+   - **Today:** the event happening now (bold), then all-day events, then
+     upcoming ones. Extra events show as "+N more".
+   - **Tomorrow:** tomorrow's events, all-day ones first.
+   - **Prices:** Bitcoin, Ethereum and WTI crude oil in US dollars, each
+     with a green up or red down arrow and the 24-hour change in %. A page
+     with no data is skipped.
+4. Alarm row at the bottom edge: bell, alarm time, and "in 16h" (or "in 25m"
+   under an hour). Shows the weekday if the alarm is more than a day away,
+   "No alarm" when none is set, and "--:--" before the speaker has answered
+   once. While the alarm rings it shows "now" and blinks.
+5. Status dot at the very bottom: blue = syncing, red = Wi-Fi or calendar
+   error, amber = data older than 30 minutes.
 
 The screen is drawn in four 240×60 bands to save RAM, and only redrawn when
 something changes: the second, new data, or a brightness step.
@@ -124,7 +130,7 @@ renders `docs/ui-preview.png`, so the layout can be checked without hardware.
 Google Calendar ──► Apps Script web app (your Google account) ◄─► Google
                          │  JSON: today's and tomorrow's   (every 6 h: speaker
                          │  events, UTC offset, speaker     tokens, via a
-                         │  tokens                          script timer)
+                         │  tokens, market prices           script timer)
                          ▼
                   ESP32 (alarm every minute, calendar every 2 min)
                          │  HTTPS on your Wi-Fi, with the speaker's token
@@ -145,7 +151,11 @@ the secret key can read that day's events, nothing else.
   "now": 1765800000,
   "events": [ { "s": 1765810800, "e": 1765814400, "ad": false,
                 "t": "Dentist", "c": "#039be5" } ],
-  "tomorrow": { "date": "2026-12-16", "events": [ ... ] } }
+  "tomorrow": { "date": "2026-12-16", "events": [ ... ] },
+  "markets": { "t": 1765800000,
+               "q": [ { "s": "BTC", "p": 97532.4, "c": -1.2 },
+                      { "s": "ETH", "p": 3412.05, "c": 2.1 },
+                      { "s": "WTI", "p": 71.24, "c": 0.8 } ] } }
 ```
 
 - Covers local midnight to midnight in your calendar's time zone, for today
@@ -155,6 +165,14 @@ the secret key can read that day's events, nothing else.
   has no accents.
 - `offset` gives the display its local time, so the time zone never has to be
   set on the ESP32. The last value is saved in flash.
+- `markets` comes from `apps-script/Markets.gs`, a second file in the same
+  script project. `p` is the price in US dollars and `c` the change over 24
+  hours in %. Sources, free and without API keys: Coinbase's public market
+  stats for BTC and ETH (CoinGecko refuses Google's servers), and Yahoo
+  Finance's chart API for WTI (the front-month NYMEX future, `CL=F`; its
+  change is against the previous settlement). Prices are cached for 60 s, so
+  they update with each calendar sync. A source that fails is left out;
+  if all fail, `markets` is left out and the page is skipped.
 
 ### Nest alarm (`apps-script/Code.gs`, `bridge/`)
 
@@ -219,7 +237,8 @@ WiFiManager 2.0.17. Platform: espressif32 8.0.0 (Arduino-ESP32 3.3).
   after local midnight, and when BOOT is pressed. After a failure, retry in
   60 s. The sync task runs at idle priority, so a stalled HTTPS read can't
   starve the watchdog.
-- The agenda switches between Today and Tomorrow every 6 s (`kAgendaPageS`).
+- The pages (Today, Tomorrow, prices) take turns every 6 s (`kAgendaPageS`).
+  Prices arrive with the calendar, every 2 minutes.
 - NTP servers: time.google.com, pool.ntp.org, time.cloudflare.com.
 - Data is marked stale (amber dot) after 30 minutes without a good calendar
   sync. The screen keeps showing the last good data.
