@@ -79,10 +79,12 @@ over SPI, every pixel's red, green and blue values are scaled by the current
 brightness.
 
 - Brightness range is 26–255 (10–100 %, `kBrightMin`, `kBrightMax`).
-- On the prototype the sensor reads about 3.05 V in afternoon daylight and
-  2.15–2.2 V when covered by a finger. Brightness runs from 2550 mV (10 %) to
-  2950 mV (full) and grows with the square of the position between them, so
-  a covered sensor or a dark room sits at 10 %.
+- On the prototype the sensor reads about 3.05 V in afternoon daylight,
+  2.45–2.5 V in early-evening room light, and 2.15–2.2 V when covered by a
+  finger. Brightness runs from 2200 mV (10 %) to 2950 mV (full) along
+  1 − (1 − t)², so it eases off gently while the room is lit (about two
+  thirds in early evening) and drops steeply only near darkness. A covered
+  sensor or a dark room sits at 10 %.
 - If the photoresistor and resistor are swapped (voltage falls with light),
   set `kLdrToGround` to `true` and the firmware mirrors the reading.
 - Readings are taken every 100 ms, smoothed with a running average, and eased

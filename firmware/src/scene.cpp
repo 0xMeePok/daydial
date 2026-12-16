@@ -31,6 +31,7 @@ constexpr uint32_t kAmber = 0xFFB300;
 constexpr uint32_t kRed = 0xEF5350;
 constexpr uint32_t kBlue = 0x42A5F5;
 constexpr uint32_t kGreen = 0x4CAF50;
+constexpr uint32_t kAccent = 0x9FC4E8;  // the date and event times: soft baby blue
 
 const IFont* const kFont9 = &lgfx::fonts::FreeSans9pt7b;
 const IFont* const kFont9B = &lgfx::fonts::FreeSansBold9pt7b;
@@ -229,7 +230,7 @@ struct Row {
 void drawEventRow(Painter& p, int y, const Row& r, const SceneInput& in) {
   const CalEvent& ev = *r.ev;
   char timeBuf[12] = "";
-  uint32_t timeColor = kSub, titleColor = kWhite;
+  uint32_t timeColor = kAccent, titleColor = kWhite;
   const IFont* timeFont = kFontRow;
   const IFont* titleFont = kFontRow;
   if (ev.allDay) {
@@ -516,7 +517,7 @@ void drawScene(LovyanGFX& dst, int originY, const SceneInput& in) {
     char date[24];
     snprintf(date, sizeof date, "%s %d %s", kWeekdays[now.wday], now.mday, kMonths[now.mon]);
     p.scale = kDateScale;
-    p.text(date, CX, 39, kFont9, kSub);
+    p.text(date, CX, 39, kFont9, kAccent);
     p.scale = 1.0f;
   }
   drawAlarm(p, in, now, clockOk);

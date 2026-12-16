@@ -58,10 +58,12 @@ constexpr uint32_t kStaleAfterS = 30 * 60;  // amber status dot after this
 // the reading (kLdrSupplyMv - reading).
 constexpr bool kLdrToGround = false;
 constexpr int kLdrSupplyMv = 3300;
-// Brightness follows the square of the position between these two ends, so it
-// falls off quickly as it gets dark. Set from the prototype in afternoon light
-// (full) and with the sensor covered by a finger (kBrightMin).
-constexpr int kLdrDarkMv = 2550;    // at or below: kBrightMin
+// Between these two ends brightness follows 1 - (1 - t)^2: it eases off
+// gently while the room is still lit and drops steeply only near darkness.
+// Set from the prototype: afternoon light about 3050 mV (full), early evening
+// room light about 2450-2500 mV (about two thirds), and the sensor covered by
+// a finger about 2150-2210 mV (kBrightMin).
+constexpr int kLdrDarkMv = 2200;    // at or below: kBrightMin
 constexpr int kLdrBrightMv = 2950;  // at or above: kBrightMax
 // 10 % of full: the dimmest the screen goes. The backlight itself stays on
 // (no BLK pin), so black areas keep a faint glow whatever this is.
