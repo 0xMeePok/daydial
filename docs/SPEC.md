@@ -78,12 +78,13 @@ in hardware. DayDial dims in software: before each band of the screen goes out
 over SPI, every pixel's red, green and blue values are scaled by the current
 brightness.
 
-- Brightness range is 9–255 (`kBrightMin`, `kBrightMax`), on a curve from
-  50 mV (dark) to 800 mV (bright), measured on the prototype: about 0.15 V
-  with the sensor covered and 0.7–1.0 V in a room with the lights on.
-  Brightness grows with the square of the voltage, so 0.15 V gives about 5 %
-  and 0.5 V about 40 %. 9 is the lowest level at which white text still has
-  all three colours; below it the clock turns green and then disappears.
+- Brightness range is 26–255 (10–100 %, `kBrightMin`, `kBrightMax`).
+- On the prototype the sensor reads about 3.05 V in afternoon daylight and
+  2.15–2.2 V when covered by a finger. Brightness runs from 2550 mV (10 %) to
+  2950 mV (full) and grows with the square of the position between them, so
+  a covered sensor or a dark room sits at 10 %.
+- If the photoresistor and resistor are swapped (voltage falls with light),
+  set `kLdrToGround` to `true` and the firmware mirrors the reading.
 - Readings are taken every 100 ms, smoothed with a running average, and eased
   in with a 1.5 s time constant, so the screen doesn't flicker.
 - The limitation: the backlight itself stays fully on. Dimmed text gets

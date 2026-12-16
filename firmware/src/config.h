@@ -52,16 +52,20 @@ constexpr uint32_t kHttpTimeoutMs = 15000;
 constexpr uint32_t kStaleAfterS = 30 * 60;  // amber status dot after this
 
 // Auto-brightness. Values are 0-255 of full brightness.
-// Divider voltage at GPIO4 rises with light. Measured on the prototype:
-// about 0.15 V with the sensor covered, 0.7-1.0 V in a room with the lights
-// on, more under a torch or daylight. Brightness follows the square of the
-// position between the two ends, so it falls off quickly as it gets dark.
-constexpr int kLdrDarkMv = 50;      // at or below: kBrightMin
-constexpr int kLdrBrightMv = 800;   // at or above: kBrightMax
-// 9 is the dimmest level that still shows white text (as the faintest grey):
-// below it the 5-bit red and blue channels round to 0. The backlight itself
-// stays on (no BLK pin), so the panel keeps a faint glow even at 0.
-constexpr uint8_t kBrightMin = 9;
+// Divider voltage at GPIO4 rises with light (photoresistor to 3.3 V, 10 kOhm
+// to GND, as in the wiring diagram). If the two parts are swapped, the voltage
+// falls with light instead: set kLdrToGround to true and the firmware mirrors
+// the reading (kLdrSupplyMv - reading).
+constexpr bool kLdrToGround = false;
+constexpr int kLdrSupplyMv = 3300;
+// Brightness follows the square of the position between these two ends, so it
+// falls off quickly as it gets dark. Set from the prototype in afternoon light
+// (full) and with the sensor covered by a finger (kBrightMin).
+constexpr int kLdrDarkMv = 2550;    // at or below: kBrightMin
+constexpr int kLdrBrightMv = 2950;  // at or above: kBrightMax
+// 10 % of full: the dimmest the screen goes. The backlight itself stays on
+// (no BLK pin), so black areas keep a faint glow whatever this is.
+constexpr uint8_t kBrightMin = 26;
 constexpr uint8_t kBrightMax = 255;
 constexpr uint8_t kBrightDefault = 200;  // until the first reading
 constexpr float kBrightTauS = 1.5f;      // fade time constant

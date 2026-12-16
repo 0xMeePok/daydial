@@ -110,7 +110,8 @@ void update() {
     }
   }
 
-  float target = gMv < 0 ? cfg::kBrightDefault : targetFor(gMv);
+  float lightMv = cfg::kLdrToGround ? cfg::kLdrSupplyMv - gMv : gMv;
+  float target = gMv < 0 ? cfg::kBrightDefault : targetFor(lightMv);
   float k = 1.0f - expf(-dt / cfg::kBrightTauS);
   gLevel += (target - gLevel) * k;
 }
