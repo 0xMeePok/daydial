@@ -115,9 +115,11 @@ bottom:
      upcoming ones. Extra events show as "+N more".
    - **Tomorrow:** tomorrow's events, all-day ones first.
    - **Prices:** Bitcoin, Ethereum and WTI crude oil in US dollars, each
-     with a green up or red down arrow and the 24-hour change in %. Below
-     them, "Updated 14:31" gives the time the prices were fetched, and the
-     status dot moves up beside it. A page with no data is skipped.
+     with a green up or red down arrow and the 24-hour change in %. The
+     symbols are coloured: BTC orange, ETH light purple, WTI grey. Below
+     them, "Updated 14:31" gives the time the prices were fetched; a red or
+     amber status dot moves up beside it (the blue syncing dot is not shown
+     there). A page with no data is skipped.
 4. Alarm row at the bottom edge: bell, alarm time, and "in 16h" (or "in 25m"
    under an hour). Shows the weekday if the alarm is more than a day away,
    "No alarm" when none is set, and "--:--" before the speaker has answered

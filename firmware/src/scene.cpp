@@ -403,6 +403,13 @@ void drawAgendaHeader(Painter& p, Page page) {
   p.text(label, CX, y, kFont9, page == kToday ? kSub : kAllDay);
 }
 
+// Symbol colours on the prices page.
+uint32_t symbolColor(const char* sym) {
+  if (strcmp(sym, "BTC") == 0) return 0xF7931A;  // Bitcoin orange
+  if (strcmp(sym, "ETH") == 0) return 0xB39DDB;  // light purple
+  return kSub;                                   // WTI and anything else: grey
+}
+
 // "$97,532" from 1000 up, "$71.24" below.
 void formatPrice(double v, char* out, size_t n) {
   if (v < 1000) {
@@ -459,7 +466,7 @@ void drawMarkets(Painter& p, const SceneInput& in) {
   for (int i = 0; i < n; ++i) {
     const Quote& q = m.quotes[i];
     int y = kRowY[i];
-    p.text(q.symbol, x, y, kFont9B, kSub, textdatum_t::middle_left);
+    p.text(q.symbol, x, y, kFont9B, symbolColor(q.symbol), textdatum_t::middle_left);
     int xp = x + wSym + kGap + wPrice;
     p.text(price[i], xp, y, kFontRow, kWhite, textdatum_t::middle_right);
     if (!change[i][0]) continue;
@@ -508,6 +515,7 @@ void drawStatusDot(Painter& p, const SceneInput& in, const char* label = nullptr
   } else if (st.lastCalOk && in.now - st.lastCalOk > (time_t)cfg::kStaleAfterS) {
     c = kAmber;
   }
+  if (label && *label && c == kBlue) c = 0;  // no syncing dot beside "Updated"
   if (!label || !*label) {
     if (c) p.circle(CX, y, kR, c);
     return;
