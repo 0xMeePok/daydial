@@ -20,9 +20,9 @@ constexpr time_t kMinValidTime = 1700000000;  // Nov 2023: clock has been set
 
 Settings gSettings;
 SemaphoreHandle_t gLock = nullptr;   // guards gShared
-SemaphoreHandle_t gRadio = nullptr;  // held while Wi-Fi may be on
+SemaphoreHandle_t gRadio = nullptr;  // held during a sync
+bool gJoinedOnce = false;            // Wi-Fi has connected since boot
 TaskHandle_t gTask = nullptr;
-volatile bool gRadioOn = false;
 volatile uint32_t gVersion = 1;
 Snapshot gShared;
 DayData gScratch;  // parse targets, kept off the task stack
@@ -108,34 +108,35 @@ void saveAlarm(const AlarmData& a) {
 
 // ---- Wi-Fi and clock -------------------------------------------------------
 
+// Routers now and then refuse a join (handshake timeout, then AUTH_FAIL),
+// and the display joins every minute, so one refusal gets a second try.
 bool wifiUp() {
-  gRadioOn = true;
   WiFi.persistent(false);
   WiFi.setHostname("daydial");
   WiFi.mode(WIFI_STA);
-  WiFi.begin(gSettings.ssid.c_str(), gSettings.pass.c_str());
   uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < cfg::kWifiTimeoutMs) {
-    vTaskDelay(pdMS_TO_TICKS(100));
+  for (int attempt = 1; attempt <= cfg::kWifiAttempts; ++attempt) {
+    WiFi.begin(gSettings.ssid.c_str(), gSettings.pass.c_str());
+    uint32_t ta = millis();
+    wl_status_t st = WiFi.status();
+    // A refusal ends the attempt early, but only after 3 s: until then the
+    // status can still be the previous attempt's.
+    while (st != WL_CONNECTED && millis() - ta < cfg::kWifiTimeoutMs &&
+           !(st == WL_CONNECT_FAILED && millis() - ta > 3000)) {
+      vTaskDelay(pdMS_TO_TICKS(100));
+      st = WiFi.status();
+    }
+    if (st == WL_CONNECTED) {
+      log_i("Wi-Fi up in %lu ms (attempt %d), IP %s, RSSI %d", millis() - t0, attempt,
+            WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      return true;
+    }
+    log_w("Wi-Fi connect to '%s' failed (status %d, attempt %d)", gSettings.ssid.c_str(), st,
+          attempt);
+    WiFi.disconnect(/*wifioff=*/false);
+    vTaskDelay(pdMS_TO_TICKS(1000));
   }
-  bool ok = WiFi.status() == WL_CONNECTED;
-  if (ok) {
-    log_i("Wi-Fi up in %lu ms, IP %s, RSSI %d", millis() - t0,
-          WiFi.localIP().toString().c_str(), WiFi.RSSI());
-  } else {
-    log_w("Wi-Fi connect to '%s' failed (status %d)", gSettings.ssid.c_str(), WiFi.status());
-  }
-  return ok;
-}
-
-void wifiDown() {
-  // Leave the network first and let lwIP handle what is still queued. A
-  // packet freed after the driver is torn down calls a null pointer
-  // (InstrFetchProhibited in esp_pbuf_free, seen right after an mDNS lookup).
-  WiFi.disconnect(/*wifioff=*/false);
-  vTaskDelay(pdMS_TO_TICKS(300));
-  WiFi.mode(WIFI_OFF);
-  gRadioOn = false;
+  return false;
 }
 
 bool syncClock() {
@@ -498,7 +499,14 @@ bool runSync() {
   gForceCal = false;
   mutate([](Snapshot& s) { s.status.syncing = true; });
   bool ok = false;
-  if (!wifiUp()) {
+  // Wi-Fi stays connected; join only at boot or after the router dropped us.
+  bool connected = WiFi.status() == WL_CONNECTED;
+  if (!connected) {
+    if (gJoinedOnce) log_w("Wi-Fi dropped, joining again");
+    connected = wifiUp();
+    gJoinedOnce |= connected;
+  }
+  if (!connected) {
     mutate([](Snapshot& s) { s.status.wifiFailed = true; });
   } else {
     mutate([](Snapshot& s) { s.status.wifiFailed = false; });
@@ -511,7 +519,6 @@ bool runSync() {
     }
     fetchAlarm();
   }
-  wifiDown();
   mutate([](Snapshot& s) { s.status.syncing = false; });
   return ok;
 }
@@ -535,6 +542,9 @@ void taskMain(void*) {
     xSemaphoreTake(gRadio, portMAX_DELAY);
     bool ok = runSync();
     xSemaphoreGive(gRadio);
+    mutate([&](Snapshot& s) {
+      s.status.failedSyncs = ok ? 0 : (s.status.failedSyncs < 255 ? s.status.failedSyncs + 1 : 255);
+    });
     waitS = ok ? secondsUntilNextSync() : cfg::kRetryIntervalS;
     log_i("next sync in %lu s (free heap %u)", waitS, ESP.getFreeHeap());
   }
@@ -567,14 +577,10 @@ void stop() {
   if (!gRadio) return;
   xSemaphoreTake(gRadio, portMAX_DELAY);  // waits for a running sync to finish
   if (gTask) vTaskSuspend(gTask);
-  // gRadio stays taken: no more syncs and no ADC2 reads (we restart after).
+  // gRadio stays taken: no more syncs (we restart after).
 }
 
-bool radioOn() { return gRadioOn; }
-
-bool adcTryLock() { return gRadio && xSemaphoreTake(gRadio, 0) == pdTRUE; }
-
-void adcUnlock() { xSemaphoreGive(gRadio); }
+bool radioOn() { return WiFi.status() == WL_CONNECTED; }
 
 uint32_t version() { return gVersion; }
 

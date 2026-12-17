@@ -56,7 +56,7 @@ Then follow [docs/SETUP.md](docs/SETUP.md) to:
 | DC | D19 |
 | RST | D22 |
 | VCC / GND | 3V3 / GND |
-| Photoresistor junction | D4 (with a 10 kΩ resistor to GND, LDR to 3V3) |
+| Photoresistor junction | D32 (with a 10 kΩ resistor to GND, LDR to 3V3) |
 
 ## Tests
 

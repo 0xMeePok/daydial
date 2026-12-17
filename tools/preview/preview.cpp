@@ -132,6 +132,7 @@ int main(int argc, char** argv) {
   face(out + "/09-markets.ppm", day, today + 2 * cfg::kAgendaPageS, true);
   Snapshot failed = sampleDay();  // a failed sync: red dot beside the time
   strcpy(failed.status.calError, "Calendar: read Timeout");
+  failed.status.failedSyncs = 3;  // red from the third failure in a row
   face(out + "/10-markets-failed.ppm", failed, today + 2 * cfg::kAgendaPageS, false);
 
   Snapshot evening = sampleDay();
@@ -144,11 +145,13 @@ int main(int argc, char** argv) {
 
   Snapshot error;
   error.status.wifiFailed = true;
+  error.status.failedSyncs = 3;  // red from the third failure in a row
   face(out + "/05-wifi-failed.ppm", error, 0, true);
 
   Snapshot calErr;
   calErr.status.timeValid = true;
   strcpy(calErr.status.calError, "Calendar: not JSON (check deploy access)");
+  calErr.status.failedSyncs = 3;  // red from the third failure in a row
   calErr.alarm.known = true;
   calErr.alarm.set = false;
   face(out + "/06-calendar-error.ppm", calErr, at(8, 5), true);

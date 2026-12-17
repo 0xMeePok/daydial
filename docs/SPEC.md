@@ -19,8 +19,8 @@ brightness to match the room.
 
 ## Pin map
 
-Only the ESP32's bottom header (row a) can be reached, so every signal comes
-from it:
+Only the ESP32's bottom header (row a) can be reached with ordinary jumpers,
+so every signal but the light sensor comes from it:
 
 `3V3 GND D15 D2 D4 D16 D17 D5 D18 D19 D21 RX0 TX0 D22 D23`
 
@@ -33,7 +33,7 @@ from it:
 | Chip select | GPIO21 (D21) | 11a | display CS, 25g | Free general-purpose pin, not a boot strapping pin |
 | Data/command | GPIO19 (D19) | 10a | display DC, 26g | The display has no MISO line, so 19 is free |
 | Reset | GPIO22 (D22) | 14a | display RST, 24g | Free general-purpose pin |
-| Light sensor | GPIO4 (D4) | 5a | sensor junction, 25a | The only analog pin on the reachable header that is not a strapping pin (see below) |
+| Light sensor | GPIO32 (D32) | 10h → 21h (flat wire under the board), then 21f | sensor junction, 25a | ADC1, so it can be read while Wi-Fi is on, and it has the pulls the wiring check uses (see below) |
 | Button | GPIO0 (BOOT) | on the board | | Short press: sync now. Hold 3 s: settings portal |
 
 Pins left alone: D2, D5 and D15 are boot strapping pins (a part pulling them
@@ -47,29 +47,33 @@ The full breadboard layout, with a numbered list of every jumper, is in
 ### Light sensor circuit
 
 ```
-3V3 ── photoresistor ──┬── GPIO4 (ADC2_CH0)
+3V3 ── photoresistor ──┬── GPIO32 (ADC1_CH4)
                        │
                      10 kΩ
                        │
 GND ───────────────────┘
 ```
 
-V(GPIO4) = 3.3 V × 10 kΩ / (10 kΩ + R_LDR). More light lowers R_LDR, which
+V(GPIO32) = 3.3 V × 10 kΩ / (10 kΩ + R_LDR). More light lowers R_LDR, which
 raises the voltage, which raises the brightness. With a GL5528:
 
-| Light | R_LDR (about) | GPIO4 |
+| Light | R_LDR (about) | GPIO32 |
 |---|---|---|
 | Dark room | 200 kΩ and up | under 0.2 V: minimum brightness |
 | Dim lamp | 30 kΩ | 0.8 V |
 | Lit room | 3 kΩ and below | 2.5 V and up: full brightness |
 
-**ADC2 and Wi-Fi.** All of the ESP32's ADC1 pins (GPIO32–39) are on the
-header that the board covers, so the sensor has to use ADC2. ADC2 can't be
-read while Wi-Fi is on. The firmware handles this by switching Wi-Fi on only
-for a sync (a few seconds every minute). While Wi-Fi is on, the sensor
-pauses and the brightness holds its last value. A mutex shared by the sync
-task and the light module enforces this. The ESP-IDF `adc_oneshot` driver is
-used directly because it reports "busy" instead of returning a false 0.
+**ADC1 and Wi-Fi.** The ESP32 can't read its ADC2 pins (GPIO4 among them)
+while Wi-Fi is on, so the sensor uses GPIO32 on ADC1, and Wi-Fi stays
+connected all the time; it is joined again only if the router drops it. The
+first version used GPIO4 and switched Wi-Fi on for each sync, about 1,400
+joins a day, and the occasional refused join turned the status dot red.
+
+GPIO32 is on the header the board covers. Its breadboard column (rows f–i)
+is under the ESP32, so wire 12 is a low-profile wire lying flat under the
+board from 10h to a free column past the board's end (21h). GPIO34–39 would
+also work as ADC1 inputs, but they have no internal pull-up or pull-down,
+which the startup wiring check needs.
 
 ## Brightness
 
@@ -224,8 +228,8 @@ still answer the local API.
 |---|---|
 | `config.h` | Pins and every tuning value |
 | `main.cpp` | Startup, BOOT button, render loop |
-| `netsync.*` | Background task on core 0: Wi-Fi up → NTP → calendar → alarm → Wi-Fi down. Keeps the last good data in flash |
-| `light.*` | ADC2 reading, smoothing, brightness curve |
+| `netsync.*` | Background task on core 0: (re)join Wi-Fi if needed → NTP → calendar and prices → alarm. Keeps the last good data in flash |
+| `light.*` | ADC1 reading, smoothing, brightness curve |
 | `ui.*`, `lgfx_setup.h` | LovyanGFX display driver, banded rendering, software dimming |
 | `scene.*` | All drawing. Shared with the desktop preview |
 | `settings.*` | Wi-Fi and URL settings in flash. WiFiManager setup portal |
@@ -241,6 +245,9 @@ WiFiManager 2.0.17. Platform: espressif32 8.0.0 (Arduino-ESP32 3.3).
   after local midnight, and when BOOT is pressed. After a failure, retry in
   60 s. The sync task runs at idle priority, so a stalled HTTPS read can't
   starve the watchdog.
+- Wi-Fi stays connected. If a sync finds it dropped, it joins again, with a
+  second try if the router refuses the first. The status dot turns red only
+  after 3 failed syncs in a row (`kRedAfterFailures`).
 - The pages (Today, Tomorrow, prices) take turns every 6 s (`kAgendaPageS`).
   Prices arrive with the calendar, every 2 minutes.
 - NTP servers: time.google.com, pool.ntp.org, time.cloudflare.com.
@@ -250,9 +257,10 @@ WiFiManager 2.0.17. Platform: espressif32 8.0.0 (Arduino-ESP32 3.3).
 ### Power
 
 Powered over USB (5 V). The ESP32's 3.3 V regulator feeds the display (about
-30–40 mA with its backlight) and the light sensor (under 0.4 mA). Expect
-roughly 100 mA between syncs, with short peaks of up to about 250 mA while
-Wi-Fi is on. Any USB port or phone charger is enough.
+30–40 mA with its backlight) and the light sensor (under 0.4 mA). With Wi-Fi
+connected (modem sleep between packets) expect roughly 120 mA, with short
+peaks of up to about 250 mA while sending. Any USB port or phone charger is
+enough.
 
 ## Known limits
 

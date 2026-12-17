@@ -503,7 +503,7 @@ void drawStatusDot(Painter& p, const SceneInput& in, const char* label = nullptr
   uint32_t c = 0;
   if (st.syncing) {
     c = kBlue;
-  } else if (st.wifiFailed || st.calError[0]) {
+  } else if ((st.wifiFailed || st.calError[0]) && st.failedSyncs >= cfg::kRedAfterFailures) {
     c = kRed;
   } else if (st.lastCalOk && in.now - st.lastCalOk > (time_t)cfg::kStaleAfterS) {
     c = kAmber;

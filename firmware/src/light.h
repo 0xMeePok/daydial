@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-// Photoresistor on GPIO4 (ADC2) -> smoothed display brightness.
+// Photoresistor on GPIO32 (ADC1) -> smoothed display brightness.
 namespace light {
 
 void begin();

@@ -94,8 +94,8 @@ void loop() {
 
   if (ms - lastLogMs >= 15000) {
     lastLogMs = ms;
-    log_i("light %d mV -> brightness %d/255, radio %s, heap %u", light::millivolts(), level,
-          netsync::radioOn() ? "on" : "off", ESP.getFreeHeap());
+    log_i("light %d mV -> brightness %d/255, Wi-Fi %s, heap %u", light::millivolts(), level,
+          netsync::radioOn() ? "connected" : "off", ESP.getFreeHeap());
   }
   delay(5);
 }

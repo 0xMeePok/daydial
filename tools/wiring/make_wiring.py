@@ -65,9 +65,12 @@ WIRES = [
     (9, "11a", "25g", "#fb8c00", "ESP32 D21", "display CS", "chip select"),
     (10, "10a", "26g", "#43a047", "ESP32 D19", "display DC", "data / command"),
     (11, "14a", "24g", "#8e24aa", "ESP32 D22", "display RST", "reset"),
-    (12, "5a", "25a", "#00a3b4", "ESP32 D4", "sensor junction", "light reading (GPIO4)"),
+    (12, "10h", "21h", "#00a3b4", "ESP32 D32", "column 21", "lies flat under the ESP32"),
+    (13, "21f", "25a", "#00a3b4", "column 21", "sensor junction", "light reading (GPIO32)"),
 ]
-USED_PINS = {"3V3", "GND", "D4", "D18", "D19", "D21", "D22", "D23"}
+UNDER_BOARD = {12}  # drawn dashed: a low-profile wire under the ESP32
+USED_PINS = {"3V3", "GND", "D18", "D19", "D21", "D22", "D23"}
+USED_TOP = {"D32"}
 # Bezier bends (dx1, dy1, dx2, dy2) relative to the two ends, tuned by eye.
 BENDS = {
     1: (0, 40, 0, -40), 2: (0, 34, 0, -30),
@@ -75,9 +78,10 @@ BENDS = {
     5: (16, -30, 16, 30), 6: (-16, -30, -16, 30),
     8: (40, 150, -150, 230), 10: (40, 135, -150, 220), 9: (40, 120, -150, 210),
     11: (40, 105, -150, 200), 7: (40, 90, -120, 230),
-    12: (0, 190, 0, 190),
+    12: (0, 0, 0, 0), 13: (20, 80, -40, -150),
 }
-BADGE_T = {n: 0.5 for n in range(1, 13)}
+BADGE_T = {n: 0.5 for n in range(1, 14)}
+BADGE_T.update({12: 0.42, 13: 0.45})
 BADGE_T.update({7: 0.14, 8: 0.14, 9: 0.14, 10: 0.14, 11: 0.14})
 
 
@@ -147,14 +151,15 @@ def esp32():
     used = USED_PINS
     for i, name in enumerate(ESP_TOP):
         cx = x(i + 1)
-        o.append(f'<circle cx="{cx}" cy="{Y["j"]}" r="7" fill="#6f7277"/>')
-        o.append(text(cx, Y["j"] + 25, name, 11.5, "#8e9298", weight=600))
+        hot = name in USED_TOP
+        o.append(f'<circle cx="{cx}" cy="{Y["j"]}" r="{7.5 if hot else 7}" fill="{"#f0c75e" if hot else "#6f7277"}"/>')
+        o.append(text(cx, Y["j"] + 25, name, 11.5, "#ffffff" if hot else "#8e9298", weight=700 if hot else 600))
     for i, name in enumerate(ESP_BOT):
         cx = x(i + 1)
         hot = name in used and not (name == "GND" and i != 1)
         o.append(f'<circle cx="{cx}" cy="{Y["b"]}" r="7.5" fill="{"#f0c75e" if hot else "#6f7277"}"/>')
         o.append(text(cx, Y["b"] - 16, name, 11.5, "#ffffff" if hot else "#8e9298", weight=700 if hot else 600))
-    o.append(text(x(8), Y["j"] + 48, "top header: not reachable (board covers rows f–i)", 13, "#7f848a", extra='font-style="italic"'))
+    o.append(text(x(5), Y["j"] + 48, "top header: rows f–i are under the board", 13, "#7f848a", extra='font-style="italic"'))
     return o
 
 
@@ -212,8 +217,9 @@ def wires():
         dx1, dy1, dx2, dy2 = BENDS[n]
         d = f"M{x1},{y1} C{x1 + dx1},{y1 + dy1} {x2 + dx2},{y2 + dy2} {x2},{y2}"
         outline = "#000" if color != BLACK else "#777"
-        o.append(f'<path d="{d}" stroke="{outline}" stroke-opacity="0.35" stroke-width="9" fill="none" stroke-linecap="round"/>')
-        o.append(f'<path d="{d}" stroke="{color}" stroke-width="6" fill="none" stroke-linecap="round"/>')
+        dash = ' stroke-dasharray="10 7"' if n in UNDER_BOARD else ""
+        o.append(f'<path d="{d}" stroke="{outline}" stroke-opacity="0.35" stroke-width="9" fill="none" stroke-linecap="round"{dash}/>')
+        o.append(f'<path d="{d}" stroke="{color}" stroke-width="6" fill="none" stroke-linecap="round"{dash}/>')
         for px, py in ((x1, y1), (x2, y2)):
             o.append(f'<circle cx="{px}" cy="{py}" r="6.5" fill="{color}" stroke="#fff" stroke-width="2"/>')
     return o
@@ -255,14 +261,14 @@ def schematic():
     o.append(f'<line x1="{lx}" y1="{top + 84}" x2="{lx}" y2="{mid + 6}" stroke="#333" stroke-width="2.5"/>')
     o.append(f'<circle cx="{lx}" cy="{mid}" r="5" fill="#333"/>')
     o.append(f'<line x1="{lx}" y1="{mid}" x2="{lx + 120}" y2="{mid}" stroke="#00a3b4" stroke-width="3"/>')
-    o.append(text(lx + 128, mid + 5, "GPIO4 (D4)", 15, "#00808d", anchor="start", weight=700))
+    o.append(text(lx + 128, mid + 5, "GPIO32 (D32)", 15, "#00808d", anchor="start", weight=700))
     o.append(f'<line x1="{lx}" y1="{mid}" x2="{lx}" y2="{mid + 16}" stroke="#333" stroke-width="2.5"/>')
     o.append(f'<rect x="{lx - 12}" y="{mid + 16}" width="24" height="64" fill="#fff" stroke="#333" stroke-width="2.5"/>')
     o.append(text(lx + 22, mid + 54, "10 kΩ", 15, "#333", anchor="start"))
     o.append(f'<line x1="{lx}" y1="{mid + 80}" x2="{lx}" y2="{bot}" stroke="#333" stroke-width="2.5"/>')
     o.append(f'<path d="M{lx - 16},{bot} h32 M{lx - 10},{bot + 6} h20 M{lx - 4},{bot + 12} h8" stroke="#333" stroke-width="2.5"/>')
     o.append(text(lx + 26, bot + 8, "GND (– rail)", 15, "#333", anchor="start", weight=700))
-    notes = ["More light → lower LDR", "resistance → higher", "voltage on GPIO4 →", "brighter screen."]
+    notes = ["More light → lower LDR", "resistance → higher", "voltage on GPIO32 →", "brighter screen."]
     for k, line in enumerate(notes):
         o.append(text(bx + bw - 24, top + 140 + k * 22, line, 14, "#666", anchor="end"))
     return o
@@ -315,12 +321,18 @@ def table():
     notes = [
         "Each ESP32 wire goes in row a of that pin's column: the",
         "board covers rows b–j, so row a is the only free hole.",
+        "Wire 12 is the exception: a short flat wire (a pre-cut",
+        "breadboard jumper, or insulated solid wire bent flat)",
+        "lying under the ESP32. Lift the ESP32 out, put wire 12",
+        "in 10h and 21h, then press the ESP32 back in over it.",
+        "(Any free column past the end of the ESP32 works.)",
         "Display wires can use any free hole in rows f–i of the",
         "display's column; the picture uses row g.",
         "Bottom columns 29 and 30 act as ground and 3.3 V hubs.",
         "Both rails used are the bottom ones. If your rail's line",
         "has a break in the middle, bridge the two halves.",
-        "Column 25 (bottom) joins the sensor, the resistor and D4.",
+        "Column 25 (bottom) joins the sensor, the resistor and",
+        "wire 13, which brings D32 over from column 21.",
     ]
     for line in notes:
         ty += 24

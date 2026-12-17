@@ -30,6 +30,7 @@ struct AlarmData {
 struct SyncStatus {
   bool syncing = false;
   bool wifiFailed = false;
+  uint8_t failedSyncs = 0;  // failed syncs in a row (0 after a good one)
   bool timeValid = false;
   bool alarmConfigured = false;
   time_t lastCalOk = 0;

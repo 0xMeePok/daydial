@@ -10,9 +10,9 @@
 #include "config.h"
 #include "netsync.h"
 
-// The ESP-IDF oneshot driver is used directly (not analogRead) because it
-// reports ESP_ERR_TIMEOUT when Wi-Fi holds ADC2, instead of silently
-// returning 0 the way analogRead does.
+// The ESP-IDF oneshot driver is used directly (not analogRead): it reports
+// errors instead of silently returning 0. The sensor is on ADC1, which can be
+// read while Wi-Fi is on.
 
 namespace light {
 namespace {
@@ -58,7 +58,7 @@ void checkWiring() {
   if (up < 0 || down < 0) return;
   if (up - down > 2000) {
     log_w("GPIO%d is not connected to the sensor (%d mV pulled up, %d mV pulled "
-          "down): check the D4 wire and that the resistor shares its column",
+          "down): check wires 12 and 13 and that the resistor shares column 25",
           PIN_LDR, up, down);
   } else {
     log_i("GPIO%d wiring check: %d mV pulled up, %d mV pulled down", PIN_LDR, up, down);
@@ -103,9 +103,8 @@ void update() {
   float dt = (ms - gLastMs) / 1000.0f;
   gLastMs = ms;
 
-  if (gUnit && netsync::adcTryLock()) {
+  if (gUnit) {
     int mv = readMv();
-    netsync::adcUnlock();
     if (mv >= 0) {
       gMv = gMv < 0 ? mv : gMv + (mv - gMv) * 0.25f;  // knock down sample noise
     }

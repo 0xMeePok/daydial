@@ -6,10 +6,15 @@ up, nothing depends on a computer at home.
 
 ## 1. Wire it
 
-Follow [`wiring.png`](../wiring.png). It has a numbered list of all 12 jumpers.
+Follow [`wiring.png`](../wiring.png). It has a numbered list of all 13 jumpers.
 
 - The ESP32 is wide enough to cover rows b–j, so every ESP32 wire goes in
   **row a**, in the column of that pin.
+- The one exception is wire 12, for the light sensor's pin D32 on the
+  covered header. It's a short **flat** wire (a pre-cut breadboard jumper, or
+  insulated solid-core wire bent flat) from 10h to 21h that lies under the
+  ESP32. Put it in before the ESP32, or lift the ESP32 out, add it, and press
+  the ESP32 back in over it. Wire 13 then goes from 21f to 25a.
 - The display plugs into row j, columns 24–30, with the screen hanging over
   the top rail.
 - Both rails used are the **bottom** ones. Some breadboards split each rail in
@@ -179,7 +184,7 @@ Flash the normal build (`pio run -t upload`) again when you're done.
 | "Calendar error" with "set SECRET_KEY in Code.gs" | Step 3.3 was skipped, or the deployment is an old version |
 | Alarm shows `--:--` | Check the serial log for a `Nest:` line. "no token in the feed yet": run `cloud` (step 4), then **setupNest** if it asks. "speaker not found": enter the speaker's IP as the Nest speaker setting. "token rejected": the script's 6-hour timer has stopped; run **setupNest** in the script |
 | `setupNest` fails with a Google login error | The master token stopped working (for example after a password change): run `token` and `cloud` again |
-| Brightness never changes | Watch the `light … mV` log line while covering the sensor. A value stuck at about 3150 mV means D4 is tied to 3.3 V: check that the 10 kΩ resistor's legs are in 25d and 29d (not 30d) and the D4 wire is in 25a. Adjust `kLdrDarkMv` and `kLdrBrightMv` to your room |
+| Brightness never changes | Watch the `light … mV` log line while covering the sensor. A value stuck at about 3150 mV means the sensor pin is tied to 3.3 V: check that the 10 kΩ resistor's legs are in 25d and 29d (not 30d) and wire 13 is in 25a. A startup warning that GPIO32 looks unconnected means wire 12 isn't seated in 10h and 21h, or wire 13 isn't in 21f. Adjust `kLdrDarkMv` and `kLdrBrightMv` to your room |
 | No prices page | Open the calendar URL: it should end with a `"markets"` section. If not, check that `Markets.gs` is in the script project and deploy a new version. The script's **Executions** page shows which price source failed |
 | Amber dot at the bottom | No good calendar sync for 30 minutes. The screen shows the last data it got |
 | Red dot at the bottom | Wi-Fi or calendar error; the message is on screen |

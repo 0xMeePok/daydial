@@ -476,8 +476,8 @@
 <text x="524.0" y="717.0" font-size="11.5" fill="#8e9298" text-anchor="middle" font-weight="600" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D25</text>
 <circle cx="556" cy="692" r="7" fill="#6f7277"/>
 <text x="556.0" y="717.0" font-size="11.5" fill="#8e9298" text-anchor="middle" font-weight="600" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D33</text>
-<circle cx="588" cy="692" r="7" fill="#6f7277"/>
-<text x="588.0" y="717.0" font-size="11.5" fill="#8e9298" text-anchor="middle" font-weight="600" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D32</text>
+<circle cx="588" cy="692" r="7.5" fill="#f0c75e"/>
+<text x="588.0" y="717.0" font-size="11.5" fill="#ffffff" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D32</text>
 <circle cx="620" cy="692" r="7" fill="#6f7277"/>
 <text x="620.0" y="717.0" font-size="11.5" fill="#8e9298" text-anchor="middle" font-weight="600" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D35</text>
 <circle cx="652" cy="692" r="7" fill="#6f7277"/>
@@ -496,8 +496,8 @@
 <text x="364.0" y="996.0" font-size="11.5" fill="#8e9298" text-anchor="middle" font-weight="600" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D15</text>
 <circle cx="396" cy="1012" r="7.5" fill="#6f7277"/>
 <text x="396.0" y="996.0" font-size="11.5" fill="#8e9298" text-anchor="middle" font-weight="600" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D2</text>
-<circle cx="428" cy="1012" r="7.5" fill="#f0c75e"/>
-<text x="428.0" y="996.0" font-size="11.5" fill="#ffffff" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D4</text>
+<circle cx="428" cy="1012" r="7.5" fill="#6f7277"/>
+<text x="428.0" y="996.0" font-size="11.5" fill="#8e9298" text-anchor="middle" font-weight="600" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D4</text>
 <circle cx="460" cy="1012" r="7.5" fill="#6f7277"/>
 <text x="460.0" y="996.0" font-size="11.5" fill="#8e9298" text-anchor="middle" font-weight="600" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D16</text>
 <circle cx="492" cy="1012" r="7.5" fill="#6f7277"/>
@@ -518,7 +518,7 @@
 <text x="716.0" y="996.0" font-size="11.5" fill="#ffffff" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D22</text>
 <circle cx="748" cy="1012" r="7.5" fill="#f0c75e"/>
 <text x="748.0" y="996.0" font-size="11.5" fill="#ffffff" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >D23</text>
-<text x="524.0" y="740.0" font-size="13" fill="#7f848a" text-anchor="middle" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-style="italic">top header: not reachable (board covers rows f–i)</text>
+<text x="428.0" y="740.0" font-size="13" fill="#7f848a" text-anchor="middle" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-style="italic">top header: rows f–i are under the board</text>
 <g opacity="0.95">
 <rect x="1010" y="630" width="244" height="82" rx="12" fill="#1f4fa8"/>
 <circle cx="1132" cy="500" r="170" fill="#1f4fa8"/>
@@ -589,9 +589,13 @@
 <path d="M716,1044 C756,1149 886,988 1036,788" stroke="#8e24aa" stroke-width="6" fill="none" stroke-linecap="round"/>
 <circle cx="716" cy="1044" r="6.5" fill="#8e24aa" stroke="#fff" stroke-width="2"/>
 <circle cx="1036" cy="788" r="6.5" fill="#8e24aa" stroke="#fff" stroke-width="2"/>
-<path d="M428,1044 C428,1234 1068,1234 1068,1044" stroke="#000" stroke-opacity="0.35" stroke-width="9" fill="none" stroke-linecap="round"/>
-<path d="M428,1044 C428,1234 1068,1234 1068,1044" stroke="#00a3b4" stroke-width="6" fill="none" stroke-linecap="round"/>
-<circle cx="428" cy="1044" r="6.5" fill="#00a3b4" stroke="#fff" stroke-width="2"/>
+<path d="M588,756 C588,756 940,756 940,756" stroke="#000" stroke-opacity="0.35" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="10 7"/>
+<path d="M588,756 C588,756 940,756 940,756" stroke="#00a3b4" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="10 7"/>
+<circle cx="588" cy="756" r="6.5" fill="#00a3b4" stroke="#fff" stroke-width="2"/>
+<circle cx="940" cy="756" r="6.5" fill="#00a3b4" stroke="#fff" stroke-width="2"/>
+<path d="M940,820 C960,900 1028,894 1068,1044" stroke="#000" stroke-opacity="0.35" stroke-width="9" fill="none" stroke-linecap="round"/>
+<path d="M940,820 C960,900 1028,894 1068,1044" stroke="#00a3b4" stroke-width="6" fill="none" stroke-linecap="round"/>
+<circle cx="940" cy="820" r="6.5" fill="#00a3b4" stroke="#fff" stroke-width="2"/>
 <circle cx="1068" cy="1044" r="6.5" fill="#00a3b4" stroke="#fff" stroke-width="2"/>
 <path d="M1068,948 v-10 H1196 v10" stroke="#9a9a9a" stroke-width="3" fill="none"/>
 <rect x="1102.0" y="927" width="60" height="22" rx="8" fill="#d9b98c" stroke="#a88c63" stroke-width="1.5"/>
@@ -628,8 +632,10 @@
 <text x="620.1" y="1088.4" font-size="14" fill="#222" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >10</text>
 <circle cx="737.8999200000001" cy="1073.082088" r="12" fill="#fff" stroke="#8e24aa" stroke-width="3"/>
 <text x="737.9" y="1078.1" font-size="14" fill="#222" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >11</text>
-<circle cx="748.0" cy="1186.5" r="12" fill="#fff" stroke="#00a3b4" stroke-width="3"/>
-<text x="748.0" y="1191.5" font-size="14" fill="#222" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >12</text>
+<circle cx="722.1204480000001" cy="756.0000000000002" r="12" fill="#fff" stroke="#00a3b4" stroke-width="3"/>
+<text x="722.1" y="761.0" font-size="14" fill="#222" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >12</text>
+<circle cx="989.2345000000001" cy="897.8072500000002" r="12" fill="#fff" stroke="#00a3b4" stroke-width="3"/>
+<text x="989.2" y="902.8" font-size="14" fill="#222" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >13</text>
 <text x="1469.6" y="120.0" font-size="26" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Jumper wires</text>
 <text x="1469.6" y="160.0" font-size="14" fill="#888" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >#</text>
 <text x="1535.6" y="160.0" font-size="14" fill="#888" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >From</text>
@@ -739,30 +745,45 @@
 <line x1="1469.6" y1="671" x2="2159.6" y2="671" stroke="#e6e4de"/>
 <circle cx="1480.6" cy="694" r="12" fill="#fff" stroke="#00a3b4" stroke-width="3"/>
 <text x="1480.6" y="699.0" font-size="13" fill="#222" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >12</text>
-<text x="1535.6" y="700.0" font-size="17" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >5a</text>
-<text x="1597.6" y="700.0" font-size="14" fill="#666" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >ESP32 D4</text>
-<text x="1741.6" y="700.0" font-size="17" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >25a</text>
-<text x="1803.6" y="700.0" font-size="14" fill="#666" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >sensor junction</text>
-<text x="1951.6" y="700.0" font-size="14" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >light reading (GPIO4)</text>
+<text x="1535.6" y="700.0" font-size="17" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >10h</text>
+<text x="1597.6" y="700.0" font-size="14" fill="#666" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >ESP32 D32</text>
+<text x="1741.6" y="700.0" font-size="17" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >21h</text>
+<text x="1803.6" y="700.0" font-size="14" fill="#666" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >column 21</text>
+<text x="1951.6" y="700.0" font-size="14" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >lies flat under the ESP32</text>
 <line x1="1503.6" y1="694" x2="1521.6" y2="694" stroke="#00a3b4" stroke-width="6" stroke-linecap="round"/>
-<text x="1469.6" y="750.0" font-size="22" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Parts on the board</text>
-<text x="1469.6" y="782.0" font-size="16" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Display</text>
-<text x="1619.6" y="782.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >7 pins in row j, columns 24–30 (RST 24 … VCC 30)</text>
-<text x="1469.6" y="814.0" font-size="16" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Photoresistor</text>
-<text x="1619.6" y="814.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >legs in 25b and 30b (either way round)</text>
-<text x="1469.6" y="846.0" font-size="16" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >10 kΩ resistor</text>
-<text x="1619.6" y="846.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >legs in 25d and 29d (either way round)</text>
-<text x="1469.6" y="878.0" font-size="16" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >ESP32</text>
-<text x="1619.6" y="878.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >bottom header in row b, columns 1–15 (3V3 = column 1)</text>
-<text x="1469.6" y="928.0" font-size="22" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Good to know</text>
-<text x="1469.6" y="952.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Each ESP32 wire goes in row a of that pin's column: the</text>
-<text x="1469.6" y="976.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >board covers rows b–j, so row a is the only free hole.</text>
-<text x="1469.6" y="1000.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Display wires can use any free hole in rows f–i of the</text>
-<text x="1469.6" y="1024.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >display's column; the picture uses row g.</text>
-<text x="1469.6" y="1048.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Bottom columns 29 and 30 act as ground and 3.3 V hubs.</text>
-<text x="1469.6" y="1072.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Both rails used are the bottom ones. If your rail's line</text>
-<text x="1469.6" y="1096.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >has a break in the middle, bridge the two halves.</text>
-<text x="1469.6" y="1120.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Column 25 (bottom) joins the sensor, the resistor and D4.</text>
+<line x1="1469.6" y1="715" x2="2159.6" y2="715" stroke="#e6e4de"/>
+<circle cx="1480.6" cy="738" r="12" fill="#fff" stroke="#00a3b4" stroke-width="3"/>
+<text x="1480.6" y="743.0" font-size="13" fill="#222" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >13</text>
+<text x="1535.6" y="744.0" font-size="17" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >21f</text>
+<text x="1597.6" y="744.0" font-size="14" fill="#666" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >column 21</text>
+<text x="1741.6" y="744.0" font-size="17" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >25a</text>
+<text x="1803.6" y="744.0" font-size="14" fill="#666" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >sensor junction</text>
+<text x="1951.6" y="744.0" font-size="14" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >light reading (GPIO32)</text>
+<line x1="1503.6" y1="738" x2="1521.6" y2="738" stroke="#00a3b4" stroke-width="6" stroke-linecap="round"/>
+<text x="1469.6" y="794.0" font-size="22" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Parts on the board</text>
+<text x="1469.6" y="826.0" font-size="16" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Display</text>
+<text x="1619.6" y="826.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >7 pins in row j, columns 24–30 (RST 24 … VCC 30)</text>
+<text x="1469.6" y="858.0" font-size="16" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Photoresistor</text>
+<text x="1619.6" y="858.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >legs in 25b and 30b (either way round)</text>
+<text x="1469.6" y="890.0" font-size="16" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >10 kΩ resistor</text>
+<text x="1619.6" y="890.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >legs in 25d and 29d (either way round)</text>
+<text x="1469.6" y="922.0" font-size="16" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >ESP32</text>
+<text x="1619.6" y="922.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >bottom header in row b, columns 1–15 (3V3 = column 1)</text>
+<text x="1469.6" y="972.0" font-size="22" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Good to know</text>
+<text x="1469.6" y="996.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Each ESP32 wire goes in row a of that pin's column: the</text>
+<text x="1469.6" y="1020.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >board covers rows b–j, so row a is the only free hole.</text>
+<text x="1469.6" y="1044.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Wire 12 is the exception: a short flat wire (a pre-cut</text>
+<text x="1469.6" y="1068.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >breadboard jumper, or insulated solid wire bent flat)</text>
+<text x="1469.6" y="1092.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >lying under the ESP32. Lift the ESP32 out, put wire 12</text>
+<text x="1469.6" y="1116.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >in 10h and 21h, then press the ESP32 back in over it.</text>
+<text x="1469.6" y="1140.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >(Any free column past the end of the ESP32 works.)</text>
+<text x="1469.6" y="1164.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Display wires can use any free hole in rows f–i of the</text>
+<text x="1469.6" y="1188.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >display's column; the picture uses row g.</text>
+<text x="1469.6" y="1212.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Bottom columns 29 and 30 act as ground and 3.3 V hubs.</text>
+<text x="1469.6" y="1236.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Both rails used are the bottom ones. If your rail's line</text>
+<text x="1469.6" y="1260.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >has a break in the middle, bridge the two halves.</text>
+<text x="1469.6" y="1284.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Column 25 (bottom) joins the sensor, the resistor and</text>
+<text x="1469.6" y="1308.0" font-size="15" fill="#444" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >wire 13, which brings D32 over from column 21.</text>
 <rect x="60" y="150" width="520" height="330" rx="12" fill="#fff" stroke="#e2e0d8"/>
 <text x="84.0" y="188.0" font-size="20" fill="#222" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >Light sensor circuit</text>
 <text x="180.0" y="222.0" font-size="15" fill="#e53935" text-anchor="middle" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >3V3 (+ rail)</text>
@@ -774,7 +795,7 @@
 <line x1="180" y1="314" x2="180" y2="346" stroke="#333" stroke-width="2.5"/>
 <circle cx="180" cy="340" r="5" fill="#333"/>
 <line x1="180" y1="340" x2="300" y2="340" stroke="#00a3b4" stroke-width="3"/>
-<text x="308.0" y="345.0" font-size="15" fill="#00808d" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >GPIO4 (D4)</text>
+<text x="308.0" y="345.0" font-size="15" fill="#00808d" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >GPIO32 (D32)</text>
 <line x1="180" y1="340" x2="180" y2="356" stroke="#333" stroke-width="2.5"/>
 <rect x="168" y="356" width="24" height="64" fill="#fff" stroke="#333" stroke-width="2.5"/>
 <text x="202.0" y="394.0" font-size="15" fill="#333" text-anchor="start" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >10 kΩ</text>
@@ -783,6 +804,6 @@
 <text x="206.0" y="458.0" font-size="15" fill="#333" text-anchor="start" font-weight="700" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >GND (– rail)</text>
 <text x="556.0" y="370.0" font-size="14" fill="#666" text-anchor="end" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >More light → lower LDR</text>
 <text x="556.0" y="392.0" font-size="14" fill="#666" text-anchor="end" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >resistance → higher</text>
-<text x="556.0" y="414.0" font-size="14" fill="#666" text-anchor="end" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >voltage on GPIO4 →</text>
+<text x="556.0" y="414.0" font-size="14" fill="#666" text-anchor="end" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >voltage on GPIO32 →</text>
 <text x="556.0" y="436.0" font-size="14" fill="#666" text-anchor="end" font-weight="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" >brighter screen.</text>
 </svg>
