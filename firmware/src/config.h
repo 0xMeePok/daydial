@@ -48,7 +48,7 @@ constexpr uint32_t kSpiHz = 40000000;
 // the BOOT button. Wi-Fi stays connected between syncs and is only joined
 // again when the router drops it.
 constexpr uint32_t kSyncIntervalS = 60;
-constexpr uint32_t kCalendarIntervalS = 2 * 60;
+constexpr uint32_t kCalendarIntervalS = 60;  // every sync
 constexpr uint32_t kRetryIntervalS = 60;
 constexpr uint32_t kWifiTimeoutMs = 15000;
 constexpr int kWifiAttempts = 2;            // joins tried per sync

@@ -2,9 +2,8 @@
 #include "model.h"
 #include "settings.h"
 
-// Background sync on core 0. Every minute it reads the next Nest alarm; every
-// 2 minutes it also sets the clock (NTP) and downloads the calendar and
-// prices. Wi-Fi stays connected and is joined again only if it drops.
+// Background sync on core 0. Every minute it reads the next Nest alarm, sets
+// the clock (NTP) and downloads the calendar and prices. Wi-Fi stays connected and is joined again only if it drops.
 namespace netsync {
 
 void init();                        // call once, before light::begin()

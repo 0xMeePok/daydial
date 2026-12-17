@@ -140,7 +140,7 @@ Google Calendar ──► Apps Script web app (your Google account) ◄─► Go
                          │  events, UTC offset, speaker     tokens, via a
                          │  tokens, market prices           script timer)
                          ▼
-                  ESP32 (alarm every minute, calendar every 2 min)
+                  ESP32 (alarm and calendar every minute)
                          │  HTTPS on your Wi-Fi, with the speaker's token
                          ▼
                      Nest Mini (local API: its alarms)
@@ -241,15 +241,16 @@ WiFiManager 2.0.17. Platform: espressif32 8.0.0 (Arduino-ESP32 3.3).
 
 ### Timing
 
-- The alarm is read every 60 s; the calendar and clock every 2 minutes, 20 s
-  after local midnight, and when BOOT is pressed. After a failure, retry in
+- The alarm, calendar and clock are read every 60 s, 20 s after local
+  midnight, and when BOOT is pressed. After a failure, retry in
   60 s. The sync task runs at idle priority, so a stalled HTTPS read can't
   starve the watchdog.
 - Wi-Fi stays connected. If a sync finds it dropped, it joins again, with a
   second try if the router refuses the first. The status dot turns red only
   after 3 failed syncs in a row (`kRedAfterFailures`).
 - The pages (Today, Tomorrow, prices) take turns every 6 s (`kAgendaPageS`).
-  Prices arrive with the calendar, every 2 minutes.
+  Prices arrive with the calendar, every minute (the script caches them for
+  60 s, so they are at most about 2 minutes old).
 - NTP servers: time.google.com, pool.ntp.org, time.cloudflare.com.
 - Data is marked stale (amber dot) after 30 minutes without a good calendar
   sync. The screen keeps showing the last good data.
