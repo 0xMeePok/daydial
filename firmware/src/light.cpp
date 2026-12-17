@@ -27,7 +27,7 @@ uint32_t gLastMs = 0;
 float targetFor(float mv) {
   float t = (mv - cfg::kLdrDarkMv) / float(cfg::kLdrBrightMv - cfg::kLdrDarkMv);
   t = t < 0 ? 0 : (t > 1 ? 1 : t);
-  float ease = 1 - (1 - t) * (1 - t);  // steep only near the dark end
+  float ease = 1 - powf(1 - t, cfg::kBrightCurve);  // gentle, even fall-off
   return cfg::kBrightMin + ease * (cfg::kBrightMax - cfg::kBrightMin);
 }
 

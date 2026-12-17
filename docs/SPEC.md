@@ -84,11 +84,11 @@ brightness.
 
 - Brightness range is 64–255 (25–100 %, `kBrightMin`, `kBrightMax`).
 - On the prototype the sensor reads about 3.05 V in afternoon daylight,
-  2.45–2.5 V in early-evening room light, and 2.15–2.2 V when covered by a
-  finger. Brightness runs from 2200 mV (25 %) to 2950 mV (full) along
-  1 − (1 − t)², so it eases off gently while the room is lit (67–73 % in
-  early evening, 44 % at 2300 mV) and drops steeply only near darkness. A
-  covered sensor or a dark room sits at 25 %.
+  2.45–2.5 V in early-evening room light, and about 2.0–2.07 V in an
+  evening room lit by lamps. Brightness runs from 1600 mV (25 %) to 2950 mV
+  (full) along 1 − (1 − t)^1.25 (`kBrightCurve`), an even, gradual fall-off:
+  about 81 % at 2500 mV, 64 % at 2200 mV, 52 % at 2000 mV and 39 % at
+  1800 mV. A dark room sits at 25 %.
 - If the photoresistor and resistor are swapped (voltage falls with light),
   set `kLdrToGround` to `true` and the firmware mirrors the reading.
 - Readings are taken every 100 ms, smoothed with a running average, and eased
