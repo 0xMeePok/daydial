@@ -493,7 +493,12 @@ void drawTomorrow(Painter& p, const SceneInput& in) {
   }
 }
 
-void drawStatusDot(Painter& p, const SceneInput& in) {
+// The status dot at the bottom. With a label (the prices page's "Updated
+// 14:31"), the two move up to the free fourth row, where the line is wide
+// enough, with the dot just left of the label.
+void drawStatusDot(Painter& p, const SceneInput& in, const char* label = nullptr) {
+  constexpr int kR = 3, kGap = 6;
+  const int y = label && *label ? kRowY[kRows - 1] : 222;
   const SyncStatus& st = in.snap->status;
   uint32_t c = 0;
   if (st.syncing) {
@@ -503,7 +508,29 @@ void drawStatusDot(Painter& p, const SceneInput& in) {
   } else if (st.lastCalOk && in.now - st.lastCalOk > (time_t)cfg::kStaleAfterS) {
     c = kAmber;
   }
-  if (c) p.circle(CX, 222, 3, c);
+  if (!label || !*label) {
+    if (c) p.circle(CX, y, kR, c);
+    return;
+  }
+  int w = p.width(label, kFont9);
+  int total = w + (c ? 2 * kR + kGap : 0);
+  int x = CX - total / 2;
+  if (c) {
+    p.circle(x + kR, y, kR, c);
+    x += 2 * kR + kGap;
+  }
+  p.text(label, x, y, kFont9, kDim, textdatum_t::middle_left);
+}
+
+// "Updated 14:31": when the prices on screen were fetched.
+void pricesUpdated(const SceneInput& in, char* out, size_t n) {
+  out[0] = 0;
+  const Markets& m = in.snap->markets;
+  if (m.fetched <= kMinValidTime) return;
+  Local t = toLocal((time_t)m.fetched, in.snap->utcOffsetMin);
+  char hm[12];
+  formatHM(t.hour, t.min, in.clock24h, !in.clock24h, hm, sizeof hm);
+  snprintf(out, n, "Updated %s", hm);
 }
 
 }  // namespace
@@ -530,7 +557,9 @@ void drawScene(LovyanGFX& dst, int originY, const SceneInput& in) {
   } else {
     drawAgenda(p, in, now, clockOk);
   }
-  drawStatusDot(p, in);
+  char updated[24] = "";
+  if (page == kMarkets) pricesUpdated(in, updated, sizeof updated);
+  drawStatusDot(p, in, updated);
 }
 
 void drawSetupScene(LovyanGFX& dst, int originY, const char* apName, bool firstTime) {

@@ -78,13 +78,13 @@ in hardware. DayDial dims in software: before each band of the screen goes out
 over SPI, every pixel's red, green and blue values are scaled by the current
 brightness.
 
-- Brightness range is 26–255 (10–100 %, `kBrightMin`, `kBrightMax`).
+- Brightness range is 64–255 (25–100 %, `kBrightMin`, `kBrightMax`).
 - On the prototype the sensor reads about 3.05 V in afternoon daylight,
   2.45–2.5 V in early-evening room light, and 2.15–2.2 V when covered by a
-  finger. Brightness runs from 2200 mV (10 %) to 2950 mV (full) along
-  1 − (1 − t)², so it eases off gently while the room is lit (about two
-  thirds in early evening) and drops steeply only near darkness. A covered
-  sensor or a dark room sits at 10 %.
+  finger. Brightness runs from 2200 mV (25 %) to 2950 mV (full) along
+  1 − (1 − t)², so it eases off gently while the room is lit (67–73 % in
+  early evening, 44 % at 2300 mV) and drops steeply only near darkness. A
+  covered sensor or a dark room sits at 25 %.
 - If the photoresistor and resistor are swapped (voltage falls with light),
   set `kLdrToGround` to `true` and the firmware mirrors the reading.
 - Readings are taken every 100 ms, smoothed with a running average, and eased
@@ -111,14 +111,16 @@ bottom:
      upcoming ones. Extra events show as "+N more".
    - **Tomorrow:** tomorrow's events, all-day ones first.
    - **Prices:** Bitcoin, Ethereum and WTI crude oil in US dollars, each
-     with a green up or red down arrow and the 24-hour change in %. A page
-     with no data is skipped.
+     with a green up or red down arrow and the 24-hour change in %. Below
+     them, "Updated 14:31" gives the time the prices were fetched, and the
+     status dot moves up beside it. A page with no data is skipped.
 4. Alarm row at the bottom edge: bell, alarm time, and "in 16h" (or "in 25m"
    under an hour). Shows the weekday if the alarm is more than a day away,
    "No alarm" when none is set, and "--:--" before the speaker has answered
    once. While the alarm rings it shows "now" and blinks.
-5. Status dot at the very bottom: blue = syncing, red = Wi-Fi or calendar
-   error, amber = data older than 30 minutes.
+5. Status dot at the very bottom: blue = syncing, red = the last Wi-Fi join
+   or calendar fetch failed (it clears at the next good sync, retried every
+   minute), amber = data older than 30 minutes.
 
 The screen is drawn in four 240×60 bands to save RAM, and only redrawn when
 something changes: the second, new data, or a brightness step.

@@ -130,6 +130,9 @@ int main(int argc, char** argv) {
   face(out + "/01-afternoon-24h.ppm", day, today, true);
   face(out + "/08-tomorrow.ppm", day, today + cfg::kAgendaPageS, true);
   face(out + "/09-markets.ppm", day, today + 2 * cfg::kAgendaPageS, true);
+  Snapshot failed = sampleDay();  // a failed sync: red dot beside the time
+  strcpy(failed.status.calError, "Calendar: read Timeout");
+  face(out + "/10-markets-failed.ppm", failed, today + 2 * cfg::kAgendaPageS, false);
 
   Snapshot evening = sampleDay();
   face(out + "/03-evening-done.ppm", evening, at(22, 10), true);

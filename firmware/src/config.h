@@ -61,13 +61,13 @@ constexpr int kLdrSupplyMv = 3300;
 // Between these two ends brightness follows 1 - (1 - t)^2: it eases off
 // gently while the room is still lit and drops steeply only near darkness.
 // Set from the prototype: afternoon light about 3050 mV (full), early evening
-// room light about 2450-2500 mV (about two thirds), and the sensor covered by
+// room light about 2450-2500 mV (about three quarters), and the sensor covered by
 // a finger about 2150-2210 mV (kBrightMin).
 constexpr int kLdrDarkMv = 2200;    // at or below: kBrightMin
 constexpr int kLdrBrightMv = 2950;  // at or above: kBrightMax
-// 10 % of full: the dimmest the screen goes. The backlight itself stays on
+// 25 % of full: the dimmest the screen goes. The backlight itself stays on
 // (no BLK pin), so black areas keep a faint glow whatever this is.
-constexpr uint8_t kBrightMin = 26;
+constexpr uint8_t kBrightMin = 64;
 constexpr uint8_t kBrightMax = 255;
 constexpr uint8_t kBrightDefault = 200;  // until the first reading
 constexpr float kBrightTauS = 1.5f;      // fade time constant
